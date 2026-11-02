@@ -1,0 +1,18 @@
+BG = "#0B1120"
+BG2 = "#111B32"
+CARD = "#172544"
+ACCENT = "#3B82F6"
+ACCENT2 = "#8B5CF6"
+SUCCESS = "#22C55E"
+WARNING = "#F59E0B"
+ERROR = "#EF4444"
+TEXT = "#F8FAFC"
+TEXT2 = "#94A3B8"
+IDLE = "#334155"
+
+PROCESS_COLORS = ["#3B82F6", "#8B5CF6", "#22C55E", "#F59E0B", "#EC4899",
+                  "#06B6D4", "#F97316", "#84CC16", "#E11D48", "#14B8A6"]
+
+
+def color_for(index: int) -> str:
+    return PROCESS_COLORS[index % len(PROCESS_COLORS)]
