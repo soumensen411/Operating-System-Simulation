@@ -1,5 +1,6 @@
 """Shared immutable data types for simulations (no Qt imports)."""
 from __future__ import annotations
+
 from dataclasses import dataclass, field
 
 

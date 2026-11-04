@@ -1,4 +1,5 @@
 from qfluentwidgets import Theme, setTheme, setThemeColor
+
 from styles import colors
 
 

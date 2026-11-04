@@ -1,6 +1,7 @@
 """Stores and aggregates simulation history (single source for the dashboard)."""
 import json
 from pathlib import Path
+
 from database.database import DB_PATH, connect
 
 

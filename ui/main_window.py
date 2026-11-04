@@ -1,9 +1,12 @@
 from PySide6.QtWidgets import QVBoxLayout, QWidget
-from qfluentwidgets import FluentIcon as FIF, FluentWindow, NavigationItemPosition, SubtitleLabel
+from qfluentwidgets import FluentIcon as FIF
+from qfluentwidgets import FluentWindow, NavigationItemPosition, SubtitleLabel
+
 from ui.dashboard import DashboardPage
-from ui.pages.cpu_scheduling import CpuSchedulingPage
 from ui.pages.bankers_algorithm import BankersPage
+from ui.pages.cpu_scheduling import CpuSchedulingPage
 from ui.pages.memory_management import MemoryPage
+
 
 def icon(name: str):
     """Look up a FluentIcon by name, falling back to a default if it doesn't exist."""

@@ -1,6 +1,7 @@
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QWidget
+
 from core.models import CpuResult
 from styles import colors
 

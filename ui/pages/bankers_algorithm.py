@@ -1,7 +1,18 @@
 import time
+
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
-from qfluentwidgets import (BodyLabel, ComboBox, InfoBar, InfoBarPosition, LineEdit,
-                            PrimaryPushButton, PushButton, SpinBox, SubtitleLabel)
+from qfluentwidgets import (
+    BodyLabel,
+    ComboBox,
+    InfoBar,
+    InfoBarPosition,
+    LineEdit,
+    PrimaryPushButton,
+    PushButton,
+    SpinBox,
+    SubtitleLabel,
+)
+
 from algorithms.bankers.safety import check_safety, fmt_seq, request_resources
 from services.history_service import get_history
 from services.playback_controller import PlaybackController

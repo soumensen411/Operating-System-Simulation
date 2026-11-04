@@ -5,8 +5,10 @@ and for how long. Tie-breaking everywhere: arrival time, then input order.
 Lower priority number = higher priority.
 """
 from __future__ import annotations
+
 from collections import deque
-from core.models import (Process, Segment, CpuStep, ProcessStats, CpuResult)
+
+from core.models import CpuResult, CpuStep, Process, ProcessStats, Segment
 
 ALGORITHMS = ("FCFS", "SJF", "SRTF", "Priority", "RR")
 

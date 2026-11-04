@@ -1,4 +1,5 @@
 import pytest
+
 from algorithms.bankers.safety import all_safe_sequences, check_safety, request_resources
 
 ALLOC = [[0, 1, 0], [2, 0, 0], [3, 0, 2], [2, 1, 1], [0, 0, 2]]

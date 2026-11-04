@@ -1,17 +1,28 @@
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QHBoxLayout, QTableWidgetItem, QVBoxLayout, QWidget)
-from qfluentwidgets import (BodyLabel, CardWidget, ComboBox, InfoBar, InfoBarPosition,
-                            PrimaryPushButton, PushButton, SpinBox, SubtitleLabel, TableWidget,
-                            CheckBox)
-from algorithms.cpu_scheduling.engine import ALGORITHMS, simulate
+import time
+from dataclasses import asdict
+
+from PySide6.QtWidgets import QHBoxLayout, QTableWidgetItem, QVBoxLayout, QWidget
+from qfluentwidgets import (
+    BodyLabel,
+    CardWidget,
+    CheckBox,
+    ComboBox,
+    InfoBar,
+    InfoBarPosition,
+    PrimaryPushButton,
+    PushButton,
+    SpinBox,
+    SubtitleLabel,
+    TableWidget,
+)
+
+from algorithms.cpu_scheduling.engine import simulate
 from core.models import CpuResult, Process
+from services.history_service import get_history
 from services.playback_controller import PlaybackController
 from styles import colors
 from ui.components.gantt_chart import GanttChart
 from ui.components.simulation_controls import SimulationControls
-import time
-from dataclasses import asdict
-from services.history_service import get_history
 
 SAMPLE = [("P1", 0, 7, 2), ("P2", 2, 4, 1), ("P3", 4, 1, 3), ("P4", 5, 4, 2)]
 

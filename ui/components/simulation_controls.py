@@ -1,6 +1,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget
-from qfluentwidgets import PushButton, PrimaryPushButton, Slider, BodyLabel
+from qfluentwidgets import BodyLabel, PrimaryPushButton, PushButton, Slider
+
 from services.playback_controller import PlaybackController
 
 

@@ -1,8 +1,10 @@
 """Process/resource graph. Solid arrow R->P = held (Allocation); dashed P->R = claim (Need)."""
 import math
+
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
+
 from styles import colors
 
 R_NODE = 16

@@ -1,7 +1,9 @@
 from typing import Callable
+
 import pyqtgraph as pg
 from PySide6.QtWidgets import QHBoxLayout, QTableWidgetItem, QVBoxLayout, QWidget
 from qfluentwidgets import BodyLabel, PushButton, SubtitleLabel, TableWidget
+
 from services.history_service import get_history
 from styles import colors
 from ui.components.stat_card import StatCard
