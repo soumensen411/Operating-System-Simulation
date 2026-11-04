@@ -1,7 +1,8 @@
 import time
 from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QTableWidgetItem, QVBoxLayout, QWidget
 from qfluentwidgets import (BodyLabel, ComboBox, InfoBar, InfoBarPosition, LineEdit,
-                            PrimaryPushButton, SpinBox, SubtitleLabel, TableWidget)
+                            PrimaryPushButton, SubtitleLabel, TableWidget)
+from ui.components.spin_box import SpinBox
 from algorithms.memory.allocation import STRATEGIES, allocate
 from algorithms.memory.page_replacement import ALGORITHMS, simulate_pages
 from algorithms.memory.paging import paging

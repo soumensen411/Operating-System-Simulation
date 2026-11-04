@@ -1,20 +1,37 @@
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableWidgetItem
+from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QLineEdit, QTableWidgetItem
 from qfluentwidgets import TableWidget
+from qfluentwidgets.components.widgets.table_view import TableItemDelegate
 from styles import colors
 
 ROW_H = 34
 
 
+class TableCellDelegate(TableItemDelegate):
+    """Custom delegate ensuring edited numbers are centered, crisp and unobscured."""
+
+    def createEditor(self, parent, option, index):
+        editor = QLineEdit(parent)
+        editor.setAlignment(Qt.AlignCenter)
+        editor.setStyleSheet(
+            f"color: {colors.TEXT}; background-color: {colors.CARD}; "
+            f"border: 1.5px solid {colors.ACCENT}; border-radius: 4px; font-size: 13px; font-weight: 500; padding: 2px;"
+        )
+        return editor
+
+
 class MatrixTable(TableWidget):
-    """Small integer matrix editor/viewer with row highlighting."""
+    """Small integer matrix editor/viewer with row highlighting and clear number display."""
 
     def __init__(self, title: str, editable: bool = True, parent=None):
         super().__init__(parent)
         self._title = title
+        self.setItemDelegate(TableCellDelegate(self))
         self.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.verticalHeader().setDefaultSectionSize(ROW_H)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         if not editable:
             self.setEditTriggers(QAbstractItemView.NoEditTriggers)
 
@@ -23,6 +40,7 @@ class MatrixTable(TableWidget):
         if item is None:
             item = QTableWidgetItem("0")
             item.setTextAlignment(Qt.AlignCenter)
+            item.setForeground(QBrush(QColor(colors.TEXT)))
             self.setItem(r, c, item)
         return item
 
@@ -46,13 +64,34 @@ class MatrixTable(TableWidget):
     def set_matrix(self, m: list[list[int]]) -> None:
         self.blockSignals(True)
         for r, row in enumerate(m):
+            if r >= self.rowCount():
+                break
             for c, v in enumerate(row):
-                self._cell(r, c).setText(str(v))
+                if c >= self.columnCount():
+                    break
+                cell = self._cell(r, c)
+                cell.setText(str(v))
+                if isinstance(v, (int, float)) and v < 0:
+                    cell.setForeground(QBrush(QColor(colors.ERROR)))
+                else:
+                    cell.setForeground(QBrush(QColor(colors.TEXT)))
         self.blockSignals(False)
 
     def highlight_row(self, row: int) -> None:
-        """Highlight one row (pass -1 to clear)."""
+        """Highlight one row (pass -1 to clear). Kept for backward compatibility."""
+        self.highlight_status(evaluating=row if row >= 0 else None)
+
+    def highlight_status(self, evaluating: int | None = None, finished: tuple[bool, ...] | list[bool] = ()) -> None:
+        """Highlight evaluating row in purple and finished rows in soft green."""
         for r in range(self.rowCount()):
-            brush = QBrush(QColor(colors.ACCENT2)) if r == row else QBrush()
+            if evaluating is not None and r == evaluating:
+                brush = QBrush(QColor(139, 92, 246, 160))  # ACCENT2
+            elif finished and r < len(finished) and finished[r]:
+                brush = QBrush(QColor(34, 197, 94, 70))    # SUCCESS tint
+            else:
+                brush = QBrush()
             for c in range(self.columnCount()):
-                self._cell(r, c).setBackground(brush)
+                cell = self._cell(r, c)
+                cell.setBackground(brush)
+                if not (cell.foreground().color().name() == colors.ERROR):
+                    cell.setForeground(QBrush(QColor(colors.TEXT)))
