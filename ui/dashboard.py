@@ -6,7 +6,7 @@ from services.history_service import get_history
 from styles import colors
 from ui.components.stat_card import StatCard
 
-MODULE_COUNT = 6   # CPU, Banker's, Memory, Disk, Synchronization, Comparison
+MODULE_COUNT = 7   # Task Manager, CPU, Banker's, Memory, Disk, Synchronization, Comparison
 
 
 def _plot(title: str) -> pg.PlotWidget:

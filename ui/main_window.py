@@ -1,9 +1,10 @@
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 from qfluentwidgets import FluentIcon as FIF, FluentWindow, NavigationItemPosition, SubtitleLabel
 from ui.dashboard import DashboardPage
-from ui.pages.cpu_scheduling import CpuSchedulingPage
 from ui.pages.bankers_algorithm import BankersPage
+from ui.pages.cpu_scheduling import CpuSchedulingPage
 from ui.pages.memory_management import MemoryPage
+from ui.pages.task_manager import TaskManagerPage
 
 def icon(name: str):
     """Look up a FluentIcon by name, falling back to a default if it doesn't exist."""
@@ -33,15 +34,21 @@ class MainWindow(FluentWindow):
         self.resize(1200, 800)
         self.setMinimumSize(900, 650)
 
+        task_mgr = TaskManagerPage()
         cpu = CpuSchedulingPage()
         pages = {key: PlaceholderPage(title, key) for title, key, _ in self.MODULES}
         pages["bankers"] = BankersPage()
         pages["memory"] = MemoryPage()
-        nav = [("CPU Scheduling", lambda: self.switchTo(cpu))]
+
+        nav = [
+            ("Task Manager", lambda: self.switchTo(task_mgr)),
+            ("CPU Scheduling", lambda: self.switchTo(cpu)),
+        ]
         nav += [(title, lambda w=pages[key]: self.switchTo(w)) for title, key, _ in self.MODULES]
         dashboard = DashboardPage(nav)
 
         self.addSubInterface(dashboard, icon("HOME"), "Dashboard")
+        self.addSubInterface(task_mgr, icon("TILES"), "Task Manager")
         self.addSubInterface(cpu, icon("SPEED_HIGH"), "CPU Scheduling")
         for title, key, icon_name in self.MODULES:
             self.addSubInterface(pages[key], icon(icon_name), title)
