@@ -60,12 +60,12 @@ class PerformanceSidebarCard(CardWidget):
     def _update_style(self) -> None:
         if self._is_active:
             self.setStyleSheet(
-                f"CardWidget {{ background-color: #1A2642; border: 1.5px solid {colors.ACCENT}; border-radius: 8px; }}"
+                f"CardWidget {{ background-color: rgba(22, 52, 38, 0.85); border: 1.5px solid {colors.ACCENT_NEON}; border-top: 1.5px solid rgba(255, 255, 255, 0.4); border-radius: 12px; }}"
             )
         else:
             self.setStyleSheet(
-                f"CardWidget {{ background-color: #121C30; border: 1px solid #1E2D4A; border-radius: 8px; }}"
-                f"CardWidget:hover {{ background-color: #17243E; border: 1px solid #2C3E63; }}"
+                f"CardWidget {{ background-color: rgba(12, 26, 19, 0.70); border: 1px solid rgba(52, 211, 153, 0.22); border-top: 1px solid rgba(255, 255, 255, 0.25); border-radius: 12px; }}"
+                f"CardWidget:hover {{ background-color: rgba(18, 40, 29, 0.82); border: 1.2px solid {colors.ACCENT_NEON}; }}"
             )
 
     def mousePressEvent(self, event):

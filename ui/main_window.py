@@ -1,5 +1,6 @@
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 from qfluentwidgets import FluentIcon as FIF, FluentWindow, NavigationItemPosition, SubtitleLabel
+from styles import colors
 from ui.dashboard import DashboardPage
 from ui.pages.bankers_algorithm import BankersPage
 from ui.pages.cpu_scheduling import CpuSchedulingPage
@@ -57,8 +58,8 @@ class MainWindow(FluentWindow):
         self.addSubInterface(PlaceholderPage("About", "about"), icon("INFO"),
                              "About", NavigationItemPosition.BOTTOM)
 
-        # Solid dark navy background instead of the translucent Mica effect
+        # Solid dark obsidian emerald background instead of the translucent Mica effect
         if hasattr(self, "setMicaEffectEnabled"):
             self.setMicaEffectEnabled(False)
         if hasattr(self, "setCustomBackgroundColor"):
-            self.setCustomBackgroundColor("#F1F5F9", "#0B1120")
+            self.setCustomBackgroundColor("#F0FDF4", colors.BG)

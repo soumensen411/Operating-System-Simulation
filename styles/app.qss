@@ -1,1 +1,168 @@
-/* Application stylesheet */
+/* ==========================================================================
+   Glassmorphism & Neon Emerald Dark Stylesheet
+   Inspired by frosted glass panels, neon emerald rim glow, and sleek capsules
+   ========================================================================== */
+
+/* --- CardWidget Glass Effect --- */
+CardWidget, #glassCard {
+    background-color: qlineargradient(spread:pad, x1:0, y1:0, x2:1, y2:1,
+        stop:0 rgba(18, 38, 28, 0.78),
+        stop:1 rgba(9, 20, 15, 0.72));
+    border: 1px solid rgba(52, 211, 153, 0.24);
+    border-top: 1.5px solid rgba(255, 255, 255, 0.32);
+    border-radius: 14px;
+}
+
+CardWidget:hover {
+    border: 1.2px solid #00F5A0;
+    background-color: qlineargradient(spread:pad, x1:0, y1:0, x2:1, y2:1,
+        stop:0 rgba(24, 48, 36, 0.85),
+        stop:1 rgba(11, 25, 19, 0.80));
+}
+
+/* --- Buttons --- */
+PrimaryPushButton {
+    background-color: qlineargradient(spread:pad, x1:0, y1:0, x2:1, y2:0,
+        stop:0 #059669,
+        stop:1 #10B981);
+    border: 1px solid #34D399;
+    border-top: 1.2px solid rgba(255, 255, 255, 0.4);
+    border-radius: 9px;
+    color: #FFFFFF;
+    font-weight: 600;
+    padding: 7px 18px;
+    font-size: 13px;
+}
+
+PrimaryPushButton:hover {
+    background-color: qlineargradient(spread:pad, x1:0, y1:0, x2:1, y2:0,
+        stop:0 #10B981,
+        stop:1 #00F5A0);
+    border: 1px solid #A7F3D0;
+    color: #041B11;
+}
+
+PrimaryPushButton:pressed {
+    background-color: #047857;
+    border: 1px solid #059669;
+    color: #FFFFFF;
+}
+
+PushButton {
+    background-color: rgba(16, 185, 129, 0.10);
+    border: 1px solid rgba(52, 211, 153, 0.30);
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 9px;
+    color: #F0FDF4;
+    font-weight: 500;
+    padding: 6px 16px;
+    font-size: 13px;
+}
+
+PushButton:hover {
+    background-color: rgba(16, 185, 129, 0.22);
+    border: 1.2px solid #00F5A0;
+    color: #FFFFFF;
+}
+
+PushButton:pressed {
+    background-color: rgba(16, 185, 129, 0.38);
+}
+
+/* --- Input Fields (Glass Capsules) --- */
+LineEdit, SearchLineEdit, SpinBox {
+    background-color: rgba(6, 15, 11, 0.82);
+    border: 1px solid rgba(52, 211, 153, 0.28);
+    border-radius: 8px;
+    color: #F0FDF4;
+    padding: 5px 10px;
+    font-size: 13px;
+}
+
+LineEdit:hover, SearchLineEdit:hover, SpinBox:hover {
+    border: 1px solid rgba(52, 211, 153, 0.60);
+}
+
+LineEdit:focus, SearchLineEdit:focus, SpinBox:focus {
+    border: 1.5px solid #00F5A0;
+    background-color: rgba(9, 22, 16, 0.95);
+}
+
+/* --- Dropdowns / ComboBox --- */
+ComboBox {
+    background-color: rgba(6, 15, 11, 0.85);
+    border: 1px solid rgba(52, 211, 153, 0.30);
+    border-radius: 8px;
+    color: #F0FDF4;
+    padding: 5px 12px;
+    font-size: 13px;
+}
+
+ComboBox:hover {
+    border: 1.2px solid #00F5A0;
+}
+
+/* --- Tables & Lists --- */
+TableWidget, QTableWidget {
+    background-color: transparent;
+    border: 1px solid rgba(52, 211, 153, 0.20);
+    border-radius: 12px;
+    gridline-color: rgba(52, 211, 153, 0.10);
+    color: #F0FDF4;
+}
+
+QHeaderView::section {
+    background-color: rgba(12, 26, 19, 0.88);
+    border: none;
+    border-bottom: 1.5px solid rgba(52, 211, 153, 0.30);
+    color: #A7F3D0;
+    font-weight: 600;
+    padding: 7px 10px;
+    font-size: 12px;
+}
+
+QTableWidget::item:selected, TableWidget::item:selected {
+    background-color: rgba(16, 185, 129, 0.24);
+    color: #FFFFFF;
+}
+
+/* --- ScrollBars --- */
+QScrollBar:vertical {
+    width: 7px;
+    background: transparent;
+    margin: 0;
+}
+
+QScrollBar::handle:vertical {
+    background: rgba(52, 211, 153, 0.30);
+    min-height: 24px;
+    border-radius: 3px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: #00F5A0;
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+
+QScrollBar:horizontal {
+    height: 7px;
+    background: transparent;
+    margin: 0;
+}
+
+QScrollBar::handle:horizontal {
+    background: rgba(52, 211, 153, 0.30);
+    min-width: 24px;
+    border-radius: 3px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background: #00F5A0;
+}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0px;
+}

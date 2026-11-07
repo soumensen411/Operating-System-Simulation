@@ -49,16 +49,16 @@ class PerformanceGraph(QWidget):
 
         # Theme colors
         if self.mode == "cpu":
-            line_color = QColor("#00B4D8")      # Cyan / Teal
-            grad_top = QColor(0, 180, 216, 70)
-            grad_bot = QColor(0, 180, 216, 8)
+            line_color = QColor("#00F5A0")      # High-voltage neon mint green
+            grad_top = QColor(0, 245, 160, 75)
+            grad_bot = QColor(0, 245, 160, 8)
         else:
-            line_color = QColor("#818CF8")      # Indigo / Slate Blue
-            grad_top = QColor(129, 140, 248, 70)
-            grad_bot = QColor(129, 140, 248, 8)
+            line_color = QColor("#06B6D4")      # Electric neon cyan
+            grad_top = QColor(6, 182, 212, 75)
+            grad_bot = QColor(6, 182, 212, 8)
 
-        bg_color = QColor("#0B1322") if not self.is_mini else QColor("#0E172A")
-        border_color = QColor("#1E2D4A")
+        bg_color = QColor("#08140E") if not self.is_mini else QColor("#0A1811")
+        border_color = QColor(52, 211, 153, 56)
 
         # In full mode, reserve margins for axis text
         if self.is_mini:
@@ -72,7 +72,7 @@ class PerformanceGraph(QWidget):
         p.drawRect(QRectF(gx, gy, gw, gh))
 
         # 2. Draw Grid Lines
-        grid_pen = QPen(QColor(255, 255, 255, 18), 1.0, Qt.SolidLine)
+        grid_pen = QPen(QColor(52, 211, 153, 24), 1.0, Qt.SolidLine)
         p.setPen(grid_pen)
 
         v_steps = 4 if self.is_mini else 10

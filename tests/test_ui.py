@@ -3,6 +3,9 @@ from PySide6.QtWidgets import QApplication
 from ui.pages.cpu_scheduling import CpuSchedulingPage
 from ui.pages.bankers_algorithm import BankersPage
 from visualization.resource_graph import ResourceGraph
+from ui.dashboard import DashboardPage
+from ui.components.module_card import ModuleNavCard
+from qfluentwidgets import FluentIcon as FIF
 
 
 @pytest.fixture(scope="session")
@@ -137,3 +140,31 @@ def test_multi_instance_rag(qapp):
     rg.show()
     qapp.processEvents()
     rg.repaint()
+
+
+def test_dashboard_glassmorphism(qapp):
+    clicked_targets = []
+    nav = [
+        ("Task Manager", lambda: clicked_targets.append("Task Manager")),
+        ("CPU Scheduling", lambda: clicked_targets.append("CPU Scheduling")),
+        ("Banker's Algorithm", lambda: clicked_targets.append("Banker's Algorithm")),
+    ]
+    dash = DashboardPage(nav)
+    dash.resize(1000, 800)
+    dash.show()
+    qapp.processEvents()
+
+    assert dash.c_modules._value.text() == "7"
+
+    # Test clicking a ModuleNavCard
+    called = []
+    card = ModuleNavCard(
+        title="Test Module",
+        category="Test Category",
+        description="Test description",
+        icon=FIF.SPEED_HIGH,
+        on_click=lambda: called.append(True),
+    )
+    card.on_click()
+    assert len(called) == 1
+
