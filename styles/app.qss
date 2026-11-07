@@ -1,146 +1,286 @@
 /* ==========================================================================
-   Glassmorphism & Neon Emerald Dark Stylesheet
-   Inspired by frosted glass panels, neon emerald rim glow, and sleek capsules
+   Modern Windows 11 Glassmorphism — Dark Slate + Cyan-Violet
+   Frosted glass panels, neon rims, smooth capsules, subtle depth
    ========================================================================== */
+
+/* --- Global Base --- */
+QWidget {
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
 
 /* --- CardWidget Glass Effect --- */
 CardWidget, #glassCard {
     background-color: qlineargradient(spread:pad, x1:0, y1:0, x2:1, y2:1,
-        stop:0 rgba(18, 38, 28, 0.78),
-        stop:1 rgba(9, 20, 15, 0.72));
-    border: 1px solid rgba(52, 211, 153, 0.24);
-    border-top: 1.5px solid rgba(255, 255, 255, 0.32);
-    border-radius: 14px;
+        stop:0 rgba(18, 26, 46, 0.78),
+        stop:1 rgba(12, 18, 34, 0.70));
+    border: 1px solid rgba(99, 179, 237, 0.16);
+    border-top: 1.5px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
 }
 
 CardWidget:hover {
-    border: 1.2px solid #00F5A0;
+    border: 1px solid rgba(56, 189, 248, 0.35);
     background-color: qlineargradient(spread:pad, x1:0, y1:0, x2:1, y2:1,
-        stop:0 rgba(24, 48, 36, 0.85),
-        stop:1 rgba(11, 25, 19, 0.80));
+        stop:0 rgba(24, 34, 58, 0.85),
+        stop:1 rgba(15, 22, 40, 0.80));
 }
 
-/* --- Buttons --- */
+/* --- Primary Buttons — Cyan Gradient --- */
 PrimaryPushButton {
     background-color: qlineargradient(spread:pad, x1:0, y1:0, x2:1, y2:0,
-        stop:0 #059669,
-        stop:1 #10B981);
-    border: 1px solid #34D399;
-    border-top: 1.2px solid rgba(255, 255, 255, 0.4);
-    border-radius: 9px;
+        stop:0 #0EA5E9,
+        stop:1 #38BDF8);
+    border: 1px solid rgba(125, 211, 252, 0.45);
+    border-top: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 10px;
     color: #FFFFFF;
     font-weight: 600;
-    padding: 7px 18px;
+    padding: 8px 20px;
     font-size: 13px;
 }
 
 PrimaryPushButton:hover {
     background-color: qlineargradient(spread:pad, x1:0, y1:0, x2:1, y2:0,
-        stop:0 #10B981,
-        stop:1 #00F5A0);
-    border: 1px solid #A7F3D0;
-    color: #041B11;
+        stop:0 #38BDF8,
+        stop:1 #7DD3FC);
+    border: 1px solid rgba(125, 211, 252, 0.70);
+    color: #0C1425;
 }
 
 PrimaryPushButton:pressed {
-    background-color: #047857;
-    border: 1px solid #059669;
+    background-color: #0284C7;
+    border: 1px solid #0EA5E9;
     color: #FFFFFF;
 }
 
+PrimaryPushButton:disabled {
+    background-color: rgba(56, 189, 248, 0.20);
+    border: 1px solid rgba(56, 189, 248, 0.10);
+    color: rgba(241, 245, 249, 0.40);
+}
+
+/* --- Secondary Buttons — Glass capsules --- */
 PushButton {
-    background-color: rgba(16, 185, 129, 0.10);
-    border: 1px solid rgba(52, 211, 153, 0.30);
-    border-top: 1px solid rgba(255, 255, 255, 0.22);
-    border-radius: 9px;
-    color: #F0FDF4;
+    background-color: rgba(56, 189, 248, 0.08);
+    border: 1px solid rgba(99, 179, 237, 0.25);
+    border-top: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 10px;
+    color: #F1F5F9;
     font-weight: 500;
-    padding: 6px 16px;
+    padding: 7px 18px;
     font-size: 13px;
 }
 
 PushButton:hover {
-    background-color: rgba(16, 185, 129, 0.22);
-    border: 1.2px solid #00F5A0;
+    background-color: rgba(56, 189, 248, 0.18);
+    border: 1px solid rgba(56, 189, 248, 0.50);
     color: #FFFFFF;
 }
 
 PushButton:pressed {
-    background-color: rgba(16, 185, 129, 0.38);
+    background-color: rgba(56, 189, 248, 0.30);
 }
 
-/* --- Input Fields (Glass Capsules) --- */
+PushButton:disabled {
+    background-color: rgba(56, 189, 248, 0.04);
+    border: 1px solid rgba(99, 179, 237, 0.10);
+    color: rgba(148, 163, 184, 0.50);
+}
+
+/* --- Input Fields — Frosted Capsules --- */
 LineEdit, SearchLineEdit, SpinBox {
-    background-color: rgba(6, 15, 11, 0.82);
-    border: 1px solid rgba(52, 211, 153, 0.28);
-    border-radius: 8px;
-    color: #F0FDF4;
-    padding: 5px 10px;
+    background-color: rgba(10, 14, 26, 0.85);
+    border: 1px solid rgba(99, 179, 237, 0.22);
+    border-radius: 9px;
+    color: #F1F5F9;
+    padding: 6px 12px;
     font-size: 13px;
+    selection-background-color: rgba(56, 189, 248, 0.30);
 }
 
 LineEdit:hover, SearchLineEdit:hover, SpinBox:hover {
-    border: 1px solid rgba(52, 211, 153, 0.60);
+    border: 1px solid rgba(56, 189, 248, 0.50);
 }
 
 LineEdit:focus, SearchLineEdit:focus, SpinBox:focus {
-    border: 1.5px solid #00F5A0;
-    background-color: rgba(9, 22, 16, 0.95);
+    border: 1.5px solid #38BDF8;
+    background-color: rgba(10, 14, 26, 0.95);
 }
 
 /* --- Dropdowns / ComboBox --- */
 ComboBox {
-    background-color: rgba(6, 15, 11, 0.85);
-    border: 1px solid rgba(52, 211, 153, 0.30);
-    border-radius: 8px;
-    color: #F0FDF4;
-    padding: 5px 12px;
+    background-color: rgba(10, 14, 26, 0.85);
+    border: 1px solid rgba(99, 179, 237, 0.25);
+    border-radius: 9px;
+    color: #F1F5F9;
+    padding: 6px 14px;
     font-size: 13px;
 }
 
 ComboBox:hover {
-    border: 1.2px solid #00F5A0;
+    border: 1px solid rgba(56, 189, 248, 0.55);
+}
+
+ComboBox:focus {
+    border: 1.5px solid #38BDF8;
+}
+
+/* --- CheckBox --- */
+CheckBox {
+    color: #F1F5F9;
+    font-size: 13px;
+    spacing: 8px;
+}
+
+CheckBox::indicator {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border: 1.5px solid rgba(99, 179, 237, 0.35);
+    background-color: rgba(10, 14, 26, 0.70);
+}
+
+CheckBox::indicator:hover {
+    border: 1.5px solid #38BDF8;
+}
+
+CheckBox::indicator:checked {
+    background-color: #38BDF8;
+    border: 1.5px solid #7DD3FC;
+}
+
+/* --- Slider --- */
+Slider::groove:horizontal {
+    height: 4px;
+    background: rgba(99, 179, 237, 0.18);
+    border-radius: 2px;
+}
+
+Slider::handle:horizontal {
+    background: #38BDF8;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    width: 14px;
+    height: 14px;
+    margin: -6px 0;
+    border-radius: 8px;
+}
+
+Slider::handle:horizontal:hover {
+    background: #7DD3FC;
+    border: 2px solid rgba(255, 255, 255, 0.5);
+}
+
+Slider::sub-page:horizontal {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0EA5E9, stop:1 #38BDF8);
+    border-radius: 2px;
 }
 
 /* --- Tables & Lists --- */
 TableWidget, QTableWidget {
     background-color: transparent;
-    border: 1px solid rgba(52, 211, 153, 0.20);
+    border: 1px solid rgba(99, 179, 237, 0.15);
     border-radius: 12px;
-    gridline-color: rgba(52, 211, 153, 0.10);
-    color: #F0FDF4;
+    gridline-color: rgba(99, 179, 237, 0.08);
+    color: #F1F5F9;
+    font-size: 13px;
 }
 
 QHeaderView::section {
-    background-color: rgba(12, 26, 19, 0.88);
+    background-color: rgba(10, 14, 26, 0.88);
     border: none;
-    border-bottom: 1.5px solid rgba(52, 211, 153, 0.30);
-    color: #A7F3D0;
+    border-bottom: 1.5px solid rgba(56, 189, 248, 0.25);
+    color: #7DD3FC;
     font-weight: 600;
-    padding: 7px 10px;
+    padding: 8px 12px;
     font-size: 12px;
+    letter-spacing: 0.3px;
 }
 
 QTableWidget::item:selected, TableWidget::item:selected {
-    background-color: rgba(16, 185, 129, 0.24);
+    background-color: rgba(56, 189, 248, 0.18);
     color: #FFFFFF;
 }
 
-/* --- ScrollBars --- */
+QTableWidget::item:hover {
+    background-color: rgba(56, 189, 248, 0.08);
+}
+
+/* --- Labels --- */
+SubtitleLabel {
+    color: #F1F5F9;
+    font-weight: 700;
+    font-size: 16px;
+}
+
+TitleLabel {
+    color: #F1F5F9;
+    font-weight: 800;
+    font-size: 22px;
+}
+
+BodyLabel {
+    color: #94A3B8;
+    font-size: 13px;
+}
+
+CaptionLabel {
+    color: #64748B;
+    font-size: 11px;
+}
+
+/* --- InfoBar Overrides --- */
+InfoBarWidget {
+    border-radius: 10px;
+    border: 1px solid rgba(99, 179, 237, 0.20);
+}
+
+/* --- ToolTip --- */
+ToolTip {
+    background-color: rgba(15, 21, 37, 0.95);
+    border: 1px solid rgba(56, 189, 248, 0.30);
+    border-radius: 8px;
+    color: #F1F5F9;
+    padding: 6px 10px;
+    font-size: 12px;
+}
+
+/* --- Tab Bar --- */
+TabBar::tab {
+    background: transparent;
+    border: none;
+    padding: 8px 16px;
+    color: #94A3B8;
+    font-size: 13px;
+}
+
+TabBar::tab:selected {
+    color: #38BDF8;
+    border-bottom: 2px solid #38BDF8;
+}
+
+TabBar::tab:hover {
+    color: #F1F5F9;
+}
+
+/* --- ScrollBars — Slim & Glowing --- */
 QScrollBar:vertical {
-    width: 7px;
+    width: 6px;
     background: transparent;
     margin: 0;
 }
 
 QScrollBar::handle:vertical {
-    background: rgba(52, 211, 153, 0.30);
-    min-height: 24px;
+    background: rgba(56, 189, 248, 0.22);
+    min-height: 28px;
     border-radius: 3px;
 }
 
 QScrollBar::handle:vertical:hover {
-    background: #00F5A0;
+    background: rgba(56, 189, 248, 0.55);
+}
+
+QScrollBar::handle:vertical:pressed {
+    background: #38BDF8;
 }
 
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
@@ -148,21 +288,52 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
 }
 
 QScrollBar:horizontal {
-    height: 7px;
+    height: 6px;
     background: transparent;
     margin: 0;
 }
 
 QScrollBar::handle:horizontal {
-    background: rgba(52, 211, 153, 0.30);
-    min-width: 24px;
+    background: rgba(56, 189, 248, 0.22);
+    min-width: 28px;
     border-radius: 3px;
 }
 
 QScrollBar::handle:horizontal:hover {
-    background: #00F5A0;
+    background: rgba(56, 189, 248, 0.55);
+}
+
+QScrollBar::handle:horizontal:pressed {
+    background: #38BDF8;
 }
 
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
     width: 0px;
+}
+
+/* --- Progress Bar --- */
+ProgressBar::groove {
+    background: rgba(99, 179, 237, 0.10);
+    border-radius: 4px;
+    height: 8px;
+}
+
+ProgressBar::chunk {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 #38BDF8, stop:1 #8B5CF6);
+    border-radius: 4px;
+}
+
+/* --- Navigation Pane (FluentWindow sidebar) --- */
+NavigationInterface {
+    background-color: rgba(10, 14, 26, 0.92);
+    border-right: 1px solid rgba(99, 179, 237, 0.10);
+}
+
+NavigationPushButton {
+    border-radius: 8px;
+}
+
+NavigationPushButton:checked {
+    background-color: rgba(56, 189, 248, 0.15);
 }

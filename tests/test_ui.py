@@ -5,6 +5,8 @@ from ui.pages.bankers_algorithm import BankersPage
 from visualization.resource_graph import ResourceGraph
 from ui.dashboard import DashboardPage
 from ui.components.module_card import ModuleNavCard
+from ui.pages.disk_scheduling import DiskSchedulingPage
+from ui.pages.synchronization import SyncPage
 from qfluentwidgets import FluentIcon as FIF
 
 
@@ -167,4 +169,57 @@ def test_dashboard_glassmorphism(qapp):
     )
     card.on_click()
     assert len(called) == 1
+
+
+def test_disk_scheduling_ui(qapp):
+    page = DiskSchedulingPage()
+    page.resize(900, 700)
+    page.show()
+    qapp.processEvents()
+
+    assert page.algo.currentText() == "FCFS"
+    assert page.head_spin.value() == 53
+
+    # Run simulation
+    page.run()
+    assert page.result is not None
+    assert page.result.total_seek > 0
+    assert len(page.result.steps) > 0
+    assert page.stat_total._value.text() != "-"
+
+    # Test playback walkthrough
+    for i in range(len(page.result.steps)):
+        page._show_step(i)
+    assert "Step " in page.status_label.text()
+
+    # Test SSTF
+    page.algo.setCurrentText("SSTF")
+    page.run()
+    assert page.result.algorithm == "SSTF"
+
+
+def test_synchronization_ui(qapp):
+    page = SyncPage()
+    page.resize(900, 700)
+    page.show()
+    qapp.processEvents()
+
+    assert page.technique.currentText() == "Semaphore"
+
+    # Run Semaphore simulation
+    page.run()
+    assert page.result is not None
+    assert len(page.result.steps) > 0
+
+    # Step through
+    for i in range(len(page.result.steps)):
+        page._show_step(i)
+    assert "Step " in page.status_label.text()
+
+    # Test Producer-Consumer
+    page.technique.setCurrentText("Producer-Consumer")
+    qapp.processEvents()
+    page.run()
+    assert page.result.algorithm.startswith("Producer-Consumer")
+
 

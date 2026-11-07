@@ -1,9 +1,9 @@
-"""Home Page / Dashboard with Glassmorphism aesthetic.
+"""Home Page / Dashboard — Modern Windows 11 Glassmorphism.
 Features:
-- Glass Hero Banner with neon emerald status indicator.
-- 4 Overview Stat Cards.
-- Quick Navigation Grid of Glassmorphism Module Cards (Task Manager, CPU, Banker's, Memory, Disk, Sync, Comparison).
-- Simulation analytics charts and recent execution history.
+- Frosted glass hero banner with animated status indicator
+- Overview stat cards with cyan-violet accents
+- Module navigation grid with hover glow effects
+- Analytics charts and execution history
 """
 from __future__ import annotations
 
@@ -24,15 +24,15 @@ MODULE_COUNT = 7
 
 def _plot(title: str) -> pg.PlotWidget:
     w = pg.PlotWidget()
-    w.setBackground(colors.CARD)
+    w.setBackground(colors.CARD_SOLID)
     w.setTitle(title, color=colors.TEXT, size="11pt")
     w.setMinimumHeight(200)
-    w.showGrid(y=True, alpha=0.12)
+    w.showGrid(y=True, alpha=0.08)
     w.setMouseEnabled(False, False)
     w.hideButtons()
     for ax in ("left", "bottom"):
         w.getAxis(ax).setTextPen(colors.TEXT2)
-        w.getAxis(ax).setPen(QColor(52, 211, 153, 60))
+        w.getAxis(ax).setPen(QColor(56, 189, 248, 40))
     return w
 
 
@@ -55,29 +55,30 @@ class DashboardPage(QWidget):
         hero_card.setStyleSheet(f"""
             CardWidget {{
                 background-color: qlineargradient(spread:pad, x1:0, y1:0, x2:1, y2:1,
-                    stop:0 rgba(20, 46, 34, 0.82),
-                    stop:1 rgba(9, 22, 16, 0.75));
-                border: 1px solid rgba(52, 211, 153, 0.35);
-                border-top: 2px solid rgba(255, 255, 255, 0.45);
-                border-radius: 16px;
+                    stop:0 rgba(18, 26, 46, 0.85),
+                    stop:0.5 rgba(15, 23, 42, 0.78),
+                    stop:1 rgba(10, 14, 26, 0.75));
+                border: 1px solid rgba(56, 189, 248, 0.25);
+                border-top: 2px solid rgba(255, 255, 255, 0.15);
+                border-radius: 18px;
             }}
         """)
         hero_lay = QVBoxLayout(hero_card)
-        hero_lay.setContentsMargins(24, 20, 24, 20)
-        hero_lay.setSpacing(8)
+        hero_lay.setContentsMargins(28, 22, 28, 22)
+        hero_lay.setSpacing(10)
 
-        # Status Pill Badge (inspired by Image 2 neon search pill)
+        # Status pill
         badge_row = QHBoxLayout()
-        lbl_badge = QLabel("🟢  OS SIMULATION PLATFORM • SYSTEM ACTIVE")
+        lbl_badge = QLabel("⚡  OS SIMULATION PLATFORM  •  SYSTEM ACTIVE")
         lbl_badge.setStyleSheet(f"""
             font-size: 11px;
             font-weight: 700;
             letter-spacing: 1.5px;
-            color: {colors.ACCENT_NEON};
-            padding: 4px 12px;
-            background-color: rgba(16, 185, 129, 0.15);
-            border: 1px solid rgba(52, 211, 153, 0.40);
-            border-radius: 12px;
+            color: {colors.ACCENT};
+            padding: 5px 14px;
+            background-color: {colors.ACCENT_DIM};
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            border-radius: 14px;
         """)
         badge_row.addWidget(lbl_badge)
         badge_row.addStretch()
@@ -85,7 +86,7 @@ class DashboardPage(QWidget):
 
         lbl_hero_title = QLabel("Operating System Laboratory Simulator")
         lbl_hero_title.setStyleSheet(f"""
-            font-size: 26px;
+            font-size: 28px;
             font-weight: 800;
             color: {colors.TEXT};
         """)
@@ -96,7 +97,7 @@ class DashboardPage(QWidget):
             "Real-time CPU/RAM Task Management, Process Scheduling, Deadlock Avoidance, and Virtual Memory."
         )
         lbl_hero_desc.setWordWrap(True)
-        lbl_hero_desc.setStyleSheet(f"font-size: 13px; color: {colors.TEXT2}; line-height: 1.5;")
+        lbl_hero_desc.setStyleSheet(f"font-size: 13px; color: {colors.TEXT2}; line-height: 1.6;")
         hero_lay.addWidget(lbl_hero_desc)
 
         root.addWidget(hero_card)
@@ -112,15 +113,19 @@ class DashboardPage(QWidget):
         self.c_avg = StatCard("Avg Execution Time")
         self.c_top = StatCard("Most Used Algorithm")
 
-        for c in (self.c_modules, self.c_total, self.c_avg, self.c_top):
+        stat_accent_colors = [colors.ACCENT, colors.ACCENT2, colors.SUCCESS, colors.WARNING]
+        for c, acc in zip(
+            (self.c_modules, self.c_total, self.c_avg, self.c_top),
+            stat_accent_colors,
+        ):
             c.setStyleSheet(f"""
                 CardWidget {{
                     background-color: qlineargradient(spread:pad, x1:0, y1:0, x2:1, y2:1,
-                        stop:0 rgba(16, 36, 27, 0.75),
-                        stop:1 rgba(9, 20, 15, 0.70));
-                    border: 1px solid rgba(52, 211, 153, 0.22);
-                    border-top: 1.2px solid rgba(255, 255, 255, 0.30);
-                    border-radius: 12px;
+                        stop:0 rgba(18, 26, 46, 0.75),
+                        stop:1 rgba(12, 18, 34, 0.70));
+                    border: 1px solid {colors.BORDER};
+                    border-top: 1.2px solid rgba(255, 255, 255, 0.10);
+                    border-radius: 14px;
                 }}
             """)
             stat_cards_lay.addWidget(c)
@@ -149,33 +154,33 @@ class DashboardPage(QWidget):
                 "Live System Monitor",
                 "Real-time CPU and Memory usage graphs, live process table, heatmap load & task manager.",
                 FIF.TILES,
-                colors.ACCENT_NEON,
+                colors.ACCENT,
             ),
             (
                 "CPU Scheduling",
                 "Core Scheduling",
                 "Interactive Gantt timeline simulation for FCFS, SJF, SRTF, Round Robin & Priority algorithms.",
                 FIF.SPEED_HIGH,
-                colors.ACCENT,
+                colors.ACCENT2,
             ),
             (
                 "Banker's Algorithm",
                 "Deadlock Avoidance",
                 "Safety check step-by-step walkthrough, resource request testing & Single/Multi-Instance RAG.",
                 FIF.CERTIFICATE,
-                colors.ACCENT_LIGHT,
+                colors.SUCCESS,
             ),
             (
                 "Memory Management",
                 "Paging & Virtual Memory",
                 "Visualizer for FIFO, LRU, LFU, Clock page replacement and memory partition schemes.",
                 FIF.APPLICATION,
-                colors.ACCENT2,
+                "#E879F9",
             ),
             (
                 "Disk Scheduling",
                 "Secondary Storage",
-                "Track head movement visualizer for FCFS, SSTF, SCAN, C-SCAN, LOOK & C-LOOK.",
+                "Track head movement visualizer for FCFS, SSTF, SCAN & LOOK algorithms.",
                 FIF.ALBUM,
                 "#3B82F6",
             ),
@@ -184,18 +189,17 @@ class DashboardPage(QWidget):
                 "Concurrency & Locks",
                 "Classic concurrency problems: Producer-Consumer, Readers-Writers & Semaphores.",
                 FIF.SYNC,
-                "#8B5CF6",
+                "#F59E0B",
             ),
             (
                 "Algorithm Comparison",
                 "Benchmarks & Metrics",
                 "Side-by-side performance benchmarks, turnaround and waiting time comparative charts.",
                 FIF.PIE_SINGLE,
-                colors.WARNING,
+                "#EC4899",
             ),
         ]
 
-        # Populate cards into a 3-column responsive grid
         cols = 3
         for idx, (title, cat, desc, icon, acc_col) in enumerate(modules_info):
             row = idx // cols
@@ -209,7 +213,6 @@ class DashboardPage(QWidget):
                 on_click=cb,
                 accent_color=acc_col,
             )
-            # If last item on its own row, span remaining columns or span 1
             if idx == len(modules_info) - 1 and col != 0:
                 grid_nav.addWidget(card, row, col, 1, cols - col)
             else:
@@ -220,7 +223,7 @@ class DashboardPage(QWidget):
         # =========================================================================
         # 4. Analytics & Execution History
         # =========================================================================
-        root.addSpacing(6)
+        root.addSpacing(8)
         sec_hist = QVBoxLayout()
         sec_hist.setSpacing(4)
         lbl_hist = SubtitleLabel("Simulation Analytics & Recent Activity")
@@ -231,8 +234,8 @@ class DashboardPage(QWidget):
         sec_hist.addWidget(lbl_hist_sub)
         root.addLayout(sec_hist)
 
-        self.empty = BodyLabel("No simulations run yet. Launch CPU Scheduling or Banker's Algorithm to view live analytics here.")
-        self.empty.setStyleSheet(f"color:{colors.WARNING}; font-weight: 500;")
+        self.empty = BodyLabel("No simulations run yet. Launch CPU Scheduling or Banker's Algorithm to view analytics here.")
+        self.empty.setStyleSheet(f"color: {colors.WARNING}; font-weight: 500;")
         root.addWidget(self.empty)
 
         # Charts row
@@ -246,7 +249,7 @@ class DashboardPage(QWidget):
         root.addLayout(charts)
 
         self.modules_label = BodyLabel("")
-        self.modules_label.setStyleSheet(f"color:{colors.TEXT2}; font-size: 12px;")
+        self.modules_label.setStyleSheet(f"color: {colors.TEXT2}; font-size: 12px;")
         root.addWidget(self.modules_label)
 
         # Recent runs table
@@ -281,7 +284,7 @@ class DashboardPage(QWidget):
         self.c_top.set_value(usage[0][0] if usage else "-")
         self.empty.setVisible(total == 0)
 
-        self._bars(self.p_usage, [a for a, _ in usage], [c for _, c in usage], colors.ACCENT_NEON)
+        self._bars(self.p_usage, [a for a, _ in usage], [c for _, c in usage], colors.ACCENT)
         daily = h.daily_counts()
         self._bars(self.p_daily, [d[5:] for d, _ in daily], [c for _, c in daily], colors.ACCENT2)
 
@@ -291,9 +294,9 @@ class DashboardPage(QWidget):
             self.p_perf.plot(
                 list(range(1, len(times) + 1)),
                 times,
-                pen=pg.mkPen(colors.ACCENT_NEON, width=2),
+                pen=pg.mkPen(colors.ACCENT, width=2),
                 symbol="o",
-                symbolBrush=colors.ACCENT_NEON,
+                symbolBrush=colors.ACCENT,
                 symbolSize=6,
             )
 

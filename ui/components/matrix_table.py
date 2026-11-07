@@ -15,7 +15,7 @@ class TableCellDelegate(TableItemDelegate):
         editor = QLineEdit(parent)
         editor.setAlignment(Qt.AlignCenter)
         editor.setStyleSheet(
-            f"color: {colors.TEXT}; background-color: {colors.CARD}; "
+            f"color: {colors.TEXT}; background-color: {colors.CARD_SOLID}; "
             f"border: 1.5px solid {colors.ACCENT}; border-radius: 4px; font-size: 13px; font-weight: 500; padding: 2px;"
         )
         return editor

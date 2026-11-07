@@ -142,7 +142,11 @@ class ResourceGraph(QWidget):
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor(colors.BG2))
+        from PySide6.QtGui import QLinearGradient
+        bg = QLinearGradient(0, 0, self.width(), self.height())
+        bg.setColorAt(0, QColor(colors.BG2))
+        bg.setColorAt(1, QColor(colors.BG))
+        p.fillRect(self.rect(), bg)
 
         n = len(self._alloc)
         m = len(self._alloc[0]) if self._alloc else 0

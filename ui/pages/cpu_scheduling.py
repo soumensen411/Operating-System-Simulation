@@ -10,6 +10,7 @@ from core.models import CpuResult, Process
 from services.history_service import get_history
 from services.playback_controller import PlaybackController
 from styles import colors
+from ui.components.cpu_pipeline import CpuCorePipeline
 from ui.components.gantt_chart import GanttChart
 from ui.components.matrix_table import TableCellDelegate
 from ui.components.scroll_page import make_scrollable
@@ -75,10 +76,13 @@ class CpuSchedulingPage(QWidget):
         vis_card = CardWidget()
         vis_lay = QVBoxLayout(vis_card)
         vis_lay.setSpacing(10)
-        vis_lay.addWidget(SubtitleLabel("Gantt Chart & Playback"))
+        vis_lay.addWidget(SubtitleLabel("Execution Timeline & CPU Pipeline"))
 
         self.gantt = GanttChart()
         vis_lay.addWidget(self.gantt)
+
+        self.pipeline = CpuCorePipeline()
+        vis_lay.addWidget(self.pipeline)
 
         self.queue_label = BodyLabel("Ready queue: -")
         self.queue_label.setStyleSheet(f"font-weight: 500; color: {colors.TEXT};")
@@ -153,6 +157,7 @@ class CpuSchedulingPage(QWidget):
         self.result = None
         self.ctrl.reset()
         self.gantt.set_result(None)
+        self.pipeline.clear()
         self.queue_label.setText("Ready queue: -")
         self.status_label.setText("Press 'Run simulation' to start.")
         self.status_label.setStyleSheet(f"color: {colors.TEXT2};")
@@ -230,6 +235,7 @@ class CpuSchedulingPage(QWidget):
             res.metrics, ms)
 
         self.gantt.set_result(res)
+        self.pipeline.set_colors(self.gantt._colors)
         self.ctrl.load(len(res.steps))
         m = res.metrics
 
@@ -254,6 +260,7 @@ class CpuSchedulingPage(QWidget):
             return
         step = self.result.steps[i]
         self.gantt.set_step(i)
+        self.pipeline.set_step(step)
         self.queue_label.setText("Ready queue: " + (" → ".join(step.ready_queue) or "(empty)"))
         run = step.running or "CPU idle"
         sw = "  (context switch)" if step.context_switch else ""
