@@ -48,12 +48,12 @@ def test_cpu_scheduling_ui(qapp):
     page.run()
     assert page.result is not None
     assert page.result_table.rowCount() == 4
-    assert page.stat_wait._value.text() != "-"
+    assert page.fig["avg_waiting"].value.text() != "-"
 
     # Test step walkthrough
     for step_idx in range(len(page.result.steps)):
         page._show_step(step_idx)
-    assert "t =" in page.status_label.text()
+    assert page.strip.step is page.result.steps[-1]
 
 
 def test_bankers_algorithm_ui(qapp):

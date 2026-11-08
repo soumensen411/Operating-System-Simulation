@@ -8,6 +8,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
 from qfluentwidgets import CardWidget
 from styles import colors
+from styles import cpu_theme as T
 from visualization.performance_graph import PerformanceGraph
 
 
@@ -37,10 +38,12 @@ class PerformanceSidebarCard(CardWidget):
         text_layout.setContentsMargins(0, 2, 0, 2)
 
         self.lbl_title = QLabel(title)
-        self.lbl_title.setStyleSheet(f"font-weight: bold; font-size: 13px; color: {colors.TEXT};")
+        self.lbl_title.setFont(T.ui_font(13, medium=True))
+        self.lbl_title.setStyleSheet(f"color: {T.TEXT};")
 
         self.lbl_value = QLabel("-")
-        self.lbl_value.setStyleSheet(f"font-size: 12px; color: {colors.TEXT2};")
+        self.lbl_value.setFont(T.mono_font(12, medium=False))
+        self.lbl_value.setStyleSheet(f"color: {T.TEXT2};")
 
         text_layout.addWidget(self.lbl_title)
         text_layout.addWidget(self.lbl_value)
@@ -60,12 +63,12 @@ class PerformanceSidebarCard(CardWidget):
     def _update_style(self) -> None:
         if self._is_active:
             self.setStyleSheet(
-                f"CardWidget {{ background-color: rgba(22, 52, 38, 0.85); border: 1.5px solid {colors.ACCENT_NEON}; border-top: 1.5px solid rgba(255, 255, 255, 0.4); border-radius: 12px; }}"
+                f"CardWidget {{ background-color: {T.INSET}; border: 1.5px solid {T.AMBER}; border-radius: 10px; }}"
             )
         else:
             self.setStyleSheet(
-                f"CardWidget {{ background-color: rgba(12, 26, 19, 0.70); border: 1px solid rgba(52, 211, 153, 0.22); border-top: 1px solid rgba(255, 255, 255, 0.25); border-radius: 12px; }}"
-                f"CardWidget:hover {{ background-color: rgba(18, 40, 29, 0.82); border: 1.2px solid {colors.ACCENT_NEON}; }}"
+                f"CardWidget {{ background-color: {T.PANEL}; border: 1px solid {T.LINE}; border-radius: 10px; }}"
+                f"CardWidget:hover {{ background-color: {T.INSET}; border: 1px solid {T.TEXT3}; }}"
             )
 
     def mousePressEvent(self, event):

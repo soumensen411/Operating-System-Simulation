@@ -1,67 +1,71 @@
-"""Theme colors — Modern Windows 11 Glassmorphism with dark slate & cyan-violet accents."""
+"""Theme tokens for the graphite + amber timetable board aesthetic.
+Harmonized with styles.cpu_theme so the entire project shares one cohesive visual language.
+"""
+from styles import cpu_theme as T
 
-# ── Base surfaces ──────────────────────────────────────────────────────
-BG = "#0A0E1A"              # Deep dark navy-charcoal
-BG2 = "#0F1525"             # Slightly lighter surface
-BG3 = "#151D30"             # Tertiary surface / elevated
+# Base surfaces
+BG = T.BG              # "#141414" deep neutral graphite page
+BG2 = T.PANEL          # "#1B1B1B" raised panel surface
+BG3 = T.INSET          # "#242423" tertiary / inset surface
+CARD = T.PANEL         # "#1B1B1B" card base
+CARD_SOLID = T.PANEL   # "#1B1B1B"
+CARD_GLASS = T.PANEL   # "#1B1B1B"
+CARD_HOVER = T.INSET   # "#242423" hover / selected row
+LINE = T.LINE          # "#2E2E2C" hairlines
+BORDER = T.LINE        # "#2E2E2C"
+BORDER_GLOW = T.AMBER  # "#F2A33A"
+BORDER_ACCENT = T.AMBER # "#F2A33A"
+BORDER_NEON = T.AMBER  # "#F2A33A" signal lamp amber
 
-# ── Glassmorphism card layers ──────────────────────────────────────────
-CARD = "rgba(18, 26, 46, 0.72)"          # Frosted glass base
-CARD_SOLID = "#121A2E"                    # Fallback solid card
-CARD_HOVER = "rgba(24, 34, 58, 0.82)"    # Glass hover
-CARD_GLASS = "rgba(22, 32, 56, 0.65)"    # Lighter frosted glass
-BORDER = "rgba(99, 179, 237, 0.18)"      # Subtle frost rim
-BORDER_GLOW = "rgba(56, 189, 248, 0.45)" # Focused / hovered neon rim
-BORDER_ACCENT = "rgba(139, 92, 246, 0.35)"  # Violet accent rim
+# Accents
+ACCENT = T.AMBER              # "#F2A33A" signal lamp amber
+ACCENT_LIGHT = T.AMBER_HOVER  # "#F5B25A"
+ACCENT_DIM = "rgba(242, 163, 58, 0.15)"
+ACCENT_NEON = T.AMBER         # "#F2A33A"
+ACCENT2 = "#E5A038"           # Golden amber
+ACCENT2_LIGHT = "#F5B25A"
+ACCENT2_DIM = "rgba(229, 160, 56, 0.15)"
+ON_ACCENT = T.ON_AMBER        # "#1A1204" (dark text on amber, 9:1 contrast)
+TEXT_ON_ACCENT = T.ON_AMBER
 
-# ── Primary accent: Electric Cyan ──────────────────────────────────────
-ACCENT = "#38BDF8"          # Sky-cyan primary
-ACCENT_LIGHT = "#7DD3FC"    # Lighter cyan
-ACCENT_DIM = "rgba(56, 189, 248, 0.15)"  # Subtle cyan background
-ACCENT_NEON = "#22D3EE"     # High-voltage cyan glow
+# Gradient endpoints
+GRAD_START = T.AMBER
+GRAD_MID = "#E5A038"
+GRAD_END = "#D97706"
 
-# ── Secondary accent: Violet ──────────────────────────────────────────
-ACCENT2 = "#8B5CF6"         # Purple / violet
-ACCENT2_LIGHT = "#A78BFA"   # Lighter violet
-ACCENT2_DIM = "rgba(139, 92, 246, 0.15)"
-
-# ── Gradient endpoints ─────────────────────────────────────────────────
-GRAD_START = "#38BDF8"      # Cyan
-GRAD_MID = "#818CF8"        # Indigo
-GRAD_END = "#A78BFA"        # Violet
-
-# ── Semantic colors ────────────────────────────────────────────────────
-SUCCESS = "#10B981"         # Emerald green
-SUCCESS_DIM = "rgba(16, 185, 129, 0.15)"
-WARNING = "#F59E0B"         # Amber
-WARNING_DIM = "rgba(245, 158, 11, 0.15)"
-ERROR = "#EF4444"           # Red
+# Functional statuses
+SUCCESS = "#4ADE80"           # Crisp green
+SUCCESS_DIM = "rgba(74, 222, 128, 0.15)"
+WARNING = T.AMBER             # Signal amber
+WARNING_DIM = "rgba(242, 163, 58, 0.15)"
+ERROR = "#EF4444"             # Red
 ERROR_DIM = "rgba(239, 68, 68, 0.15)"
-INFO = "#3B82F6"            # Blue
+INFO = "#60A5FA"              # Blue
 
-# ── Typography ─────────────────────────────────────────────────────────
-TEXT = "#F1F5F9"            # Bright white-slate
-TEXT2 = "#94A3B8"           # Secondary slate gray
-TEXT_MUTED = "#64748B"      # Muted / disabled text
-TEXT_ON_ACCENT = "#FFFFFF"  # Text on accent backgrounds
+# Typography
+TEXT = T.TEXT                 # "#ECEBE8" primary text
+TEXT2 = T.TEXT2               # "#A3A29D" secondary text
+TEXT3 = T.TEXT3               # "#86857F" muted captions / meta
+TEXT_MUTED = T.TEXT3          # "#86857F" backwards compat
+TEXT_PRIMARY = T.TEXT
+TEXT_SECONDARY = T.TEXT2
 
-# ── Idle / empty states ───────────────────────────────────────────────
-IDLE = "#1E293B"            # Dark slate for idle blocks
+# Idle / empty states
+IDLE = "#2B2B2A"              # Idle blocks
+BLOCK = T.BLOCK               # "#55544F" completed CPU blocks
 
-# ── Process colors for Gantt charts, memory blocks, etc. ──────────────
+# Curated process colors harmonious with graphite & amber
 PROCESS_COLORS = [
+    "#F2A33A",  # Signal Amber
+    "#60A5FA",  # Sky Blue
+    "#34D399",  # Mint
+    "#F472B6",  # Pink
+    "#A78BFA",  # Purple
     "#38BDF8",  # Cyan
-    "#8B5CF6",  # Violet
-    "#10B981",  # Emerald
-    "#F59E0B",  # Amber
-    "#EC4899",  # Pink
-    "#3B82F6",  # Blue
-    "#F97316",  # Orange
-    "#06B6D4",  # Teal
-    "#A78BFA",  # Light Violet
-    "#14B8A6",  # Cyan-teal
+    "#FB923C",  # Orange
+    "#4ADE80",  # Green
+    "#FACC15",  # Yellow
     "#E879F9",  # Fuchsia
-    "#FBBF24",  # Yellow
 ]
 
 

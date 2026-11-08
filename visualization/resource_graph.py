@@ -261,7 +261,7 @@ class ResourceGraph(QWidget):
                     start_pt = QPointF(pp[i].x() + ux * P_RADIUS, pp[i].y() + uy * P_RADIUS) + off
                     end_pt = rect_intersection(rp[j], R_WIDTH / 2, R_HEIGHT / 2, start_pt)
 
-                    edge_color = colors.WARNING if is_eval else "#38BDF8"
+                    edge_color = colors.WARNING if is_eval else colors.INFO
                     pen = QPen(QColor(edge_color), 2.2 if is_eval else 1.8)
                     p.setPen(pen)
                     p.drawLine(start_pt, end_pt)
@@ -280,7 +280,7 @@ class ResourceGraph(QWidget):
             if is_eval:
                 border_color = colors.WARNING
                 border_width = 3.2
-                fill_color = QColor(139, 92, 246, 220)  # accent
+                fill_color = QColor(242, 163, 58, 220)  # amber accent
             elif is_fin:
                 border_color = "#22C55E"
                 border_width = 2.0

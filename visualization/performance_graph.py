@@ -9,6 +9,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 from styles import colors
+from styles import cpu_theme as T
 
 
 class PerformanceGraph(QWidget):
@@ -49,16 +50,16 @@ class PerformanceGraph(QWidget):
 
         # Theme colors
         if self.mode == "cpu":
-            line_color = QColor("#00F5A0")      # High-voltage neon mint green
-            grad_top = QColor(0, 245, 160, 75)
-            grad_bot = QColor(0, 245, 160, 8)
+            line_color = QColor(T.AMBER)        # Signal Amber
+            grad_top = QColor(242, 163, 58, 65)
+            grad_bot = QColor(242, 163, 58, 6)
         else:
-            line_color = QColor("#06B6D4")      # Electric neon cyan
-            grad_top = QColor(6, 182, 212, 75)
-            grad_bot = QColor(6, 182, 212, 8)
+            line_color = QColor("#60A5FA")      # Sky Blue
+            grad_top = QColor(96, 165, 250, 65)
+            grad_bot = QColor(96, 165, 250, 6)
 
-        bg_color = QColor("#08140E") if not self.is_mini else QColor("#0A1811")
-        border_color = QColor(52, 211, 153, 56)
+        bg_color = QColor(T.PANEL) if not self.is_mini else QColor(T.INSET)
+        border_color = QColor(T.LINE)
 
         # In full mode, reserve margins for axis text
         if self.is_mini:
@@ -72,7 +73,7 @@ class PerformanceGraph(QWidget):
         p.drawRect(QRectF(gx, gy, gw, gh))
 
         # 2. Draw Grid Lines
-        grid_pen = QPen(QColor(52, 211, 153, 24), 1.0, Qt.SolidLine)
+        grid_pen = QPen(QColor(T.LINE), 1.0, Qt.SolidLine)
         p.setPen(grid_pen)
 
         v_steps = 4 if self.is_mini else 10
@@ -121,13 +122,14 @@ class PerformanceGraph(QWidget):
 
         # 4. Draw Header & Footer Labels (Full Mode Only)
         if not self.is_mini:
-            p.setFont(QFont("Segoe UI", 9))
-            p.setPen(QColor(colors.TEXT2))
+            p.setFont(T.ui_font(11))
+            p.setPen(QColor(T.TEXT3))
 
             # Top labels
             top_title = "% Utilization" if self.mode == "cpu" else "Memory usage"
             p.drawText(QRectF(gx, 4, 180, 16), Qt.AlignLeft | Qt.AlignVCenter, top_title)
 
+            p.setFont(T.mono_font(11))
             max_label = self._custom_top_label or ("100%" if self.mode == "cpu" else f"{self._max_value:.1f} GB")
             p.drawText(QRectF(gx + gw - 120, 4, 120, 16), Qt.AlignRight | Qt.AlignVCenter, max_label)
 

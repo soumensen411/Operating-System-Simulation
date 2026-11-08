@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QHeaderView, QTableWidgetItem
 from qfluentwidgets import TableWidget
 from services.system_monitor import ProcessInfo
 from styles import colors
+from styles import cpu_theme as T
 
 
 class NumericTableWidgetItem(QTableWidgetItem):
@@ -115,9 +116,9 @@ class ProcessTable(TableWidget):
 
             # Heatmap background for CPU
             if p.cpu_percent > 10.0:
-                item_cpu.setBackground(QBrush(QColor(245, 158, 11, 45)))  # Amber
+                item_cpu.setBackground(QBrush(QColor(242, 163, 58, 48)))  # Amber
             elif p.cpu_percent > 2.0:
-                item_cpu.setBackground(QBrush(QColor(0, 180, 216, 35)))   # Cyan
+                item_cpu.setBackground(QBrush(QColor(242, 163, 58, 22)))
 
             # Column 3: Memory
             mem_text = f"{p.memory_mb:.1f} MB"
@@ -126,11 +127,11 @@ class ProcessTable(TableWidget):
             item_mem.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
             item_mem.setForeground(QColor(colors.TEXT))
 
-            # Heatmap background for Memory (dark blue tint for high memory)
+            # Heatmap background for Memory
             if p.memory_mb > 250.0:
-                item_mem.setBackground(QBrush(QColor(30, 64, 175, 75)))
+                item_mem.setBackground(QBrush(QColor(96, 165, 250, 48)))
             elif p.memory_mb > 80.0:
-                item_mem.setBackground(QBrush(QColor(30, 64, 175, 40)))
+                item_mem.setBackground(QBrush(QColor(96, 165, 250, 22)))
 
             self.setItem(r, 0, item_name)
             self.setItem(r, 1, item_status)
