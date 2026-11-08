@@ -110,8 +110,7 @@ def test_task_manager_page(qapp):
     assert page.table.rowCount() > 0
 
     # Switch to Performance tab
-    page.pivot.setCurrentItem("performance")
-    page.tab_stack.setCurrentIndex(1)
+    page.pivot.setCurrentIndex(1)          # the segmented control switches the tab
     qapp.processEvents()
     assert page.tab_stack.currentIndex() == 1
 

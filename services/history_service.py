@@ -1,12 +1,14 @@
 """Stores and aggregates simulation history (single source for the dashboard)."""
 import json
 from pathlib import Path
+
 from database.database import DB_PATH, connect
 
 
 class HistoryService:
     def __init__(self, db_path: Path | str | None = None):
-        self._conn = connect(db_path or DB_PATH)
+        self.path = Path(db_path or DB_PATH)
+        self._conn = connect(self.path)
 
     def record(self, module: str, algorithm: str, inputs: dict,
                metrics: dict, exec_ms: float) -> None:
@@ -18,6 +20,11 @@ class HistoryService:
 
     def _all(self, sql: str, args: tuple = ()) -> list[tuple]:
         return [tuple(r) for r in self._conn.execute(sql, args).fetchall()]
+
+    def clear(self) -> None:
+        """Delete every stored simulation (saved configurations are kept)."""
+        with self._conn:
+            self._conn.execute("DELETE FROM simulations")
 
     def total(self) -> int:
         return self._all("SELECT COUNT(*) FROM simulations")[0][0]

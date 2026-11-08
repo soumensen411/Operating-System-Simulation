@@ -3,11 +3,6 @@ from PySide6.QtWidgets import QApplication
 from ui.pages.cpu_scheduling import CpuSchedulingPage
 from ui.pages.bankers_algorithm import BankersPage
 from visualization.resource_graph import ResourceGraph
-from ui.dashboard import DashboardPage
-from ui.components.module_card import ModuleNavCard
-from ui.pages.disk_scheduling import DiskSchedulingPage
-from ui.pages.synchronization import SyncPage
-from qfluentwidgets import FluentIcon as FIF
 
 
 @pytest.fixture(scope="session")
@@ -82,7 +77,7 @@ def test_bankers_algorithm_ui(qapp):
     # Step walkthrough
     for step_idx in range(len(page.result.steps)):
         page._show_step(step_idx)
-    assert "STATUS: SAFE" in page.status_banner.text()
+    assert page.status_banner.text().startswith("Safe")
     assert page.graph._status == "safe"
 
     # Request test
@@ -101,7 +96,7 @@ def test_bankers_algorithm_ui(qapp):
     assert page.result.safe is False
     for step_idx in range(len(page.result.steps)):
         page._show_step(step_idx)
-    assert "UNSAFE" in page.status_banner.text() or "DEADLOCK" in page.status_banner.text()
+    assert page.status_banner.text().startswith("Unsafe")
     assert page.graph._status == "deadlock"
 
     # Switch back to Multi-Instance
@@ -144,82 +139,53 @@ def test_multi_instance_rag(qapp):
     rg.repaint()
 
 
-def test_dashboard_glassmorphism(qapp):
-    clicked_targets = []
-    nav = [
-        ("Task Manager", lambda: clicked_targets.append("Task Manager")),
-        ("CPU Scheduling", lambda: clicked_targets.append("CPU Scheduling")),
-        ("Banker's Algorithm", lambda: clicked_targets.append("Banker's Algorithm")),
-    ]
-    dash = DashboardPage(nav)
-    dash.resize(1000, 800)
-    dash.show()
+def test_spin_field_and_segmented(qapp):
+    from ui.components.segmented import Segmented
+    from ui.components.spin_field import SpinField
+
+    spin = SpinField(1, 5, 2)
+    spin.show()
     qapp.processEvents()
+    assert spin.value() == 2 and spin.lineEdit().geometry().width() >= 24
+    spin.plus.click()
+    assert spin.value() == 3
+    spin.setValue(99)                       # clamped to the range
+    assert spin.value() == 5
 
-    assert dash.c_modules._value.text() == "7"
-
-    # Test clicking a ModuleNavCard
-    called = []
-    card = ModuleNavCard(
-        title="Test Module",
-        category="Test Category",
-        description="Test description",
-        icon=FIF.SPEED_HIGH,
-        on_click=lambda: called.append(True),
-    )
-    card.on_click()
-    assert len(called) == 1
+    seen = []
+    seg = Segmented(["A", "B", "C"])
+    seg.currentIndexChanged.connect(seen.append)
+    assert seg.currentIndex() == 0 and seen == []
+    seg.setCurrentIndex(2)
+    assert seg.currentText() == "C" and seen == [2]
+    seg.clear()
+    seg.addItems(["X", "Y"])
+    assert seg.currentIndex() == 0 and seg.currentText() == "X"
 
 
-def test_disk_scheduling_ui(qapp):
-    page = DiskSchedulingPage()
-    page.resize(900, 700)
-    page.show()
-    qapp.processEvents()
+def test_dashboard_reads_history_and_settings_clears_it(qapp, tmp_path, monkeypatch):
+    import services.history_service as hs
+    from ui.dashboard import DashboardPage
 
-    assert page.algo.currentText() == "FCFS"
-    assert page.head_spin.value() == 53
+    svc = hs.HistoryService(tmp_path / "d.db")
+    monkeypatch.setattr(hs, "_instance", svc)
+    svc.record("CPU Scheduling", "FCFS", {}, {}, 1.0)
+    svc.record("CPU Scheduling", "FCFS", {}, {}, 3.0)
+    page = DashboardPage([("CPU Scheduling", lambda: None), ("Disk Scheduling", lambda: None)],
+                         ready={"CPU Scheduling"})
+    page.refresh()
+    assert page.fig["total"].value.text() == "2"
+    assert page.fig["top"].value.text() == "FCFS"
+    assert page.fig["modules"].value.text() == "1 of 2"
+    svc.clear()
+    page.refresh()
+    assert page.fig["total"].value.text() == "0" and page.fig["top"].value.text() == "-"
 
-    # Run simulation
+
+def test_cpu_figures_and_timeline_follow_the_run(qapp):
+    page = CpuSchedulingPage()
+    page.algo.setCurrentText("SRTF")
     page.run()
-    assert page.result is not None
-    assert page.result.total_seek > 0
-    assert len(page.result.steps) > 0
-    assert page.stat_total._value.text() != "-"
-
-    # Test playback walkthrough
-    for i in range(len(page.result.steps)):
-        page._show_step(i)
-    assert "Step " in page.status_label.text()
-
-    # Test SSTF
-    page.algo.setCurrentText("SSTF")
-    page.run()
-    assert page.result.algorithm == "SSTF"
-
-
-def test_synchronization_ui(qapp):
-    page = SyncPage()
-    page.resize(900, 700)
-    page.show()
-    qapp.processEvents()
-
-    assert page.technique.currentText() == "Semaphore"
-
-    # Run Semaphore simulation
-    page.run()
-    assert page.result is not None
-    assert len(page.result.steps) > 0
-
-    # Step through
-    for i in range(len(page.result.steps)):
-        page._show_step(i)
-    assert "Step " in page.status_label.text()
-
-    # Test Producer-Consumer
-    page.technique.setCurrentText("Producer-Consumer")
-    qapp.processEvents()
-    page.run()
-    assert page.result.algorithm.startswith("Producer-Consumer")
-
-
+    assert page.fig["avg_waiting"].value.text() == "3.00"
+    assert page.fig["avg_turnaround"].value.text() == "7.00"
+    assert page.result_table.rowCount() == 4

@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from core.models import CpuStep
-from styles import cpu_theme as T
+from styles import design as T
 
 TOKEN_W, TOKEN_H, TOKEN_GAP = 40, 28, 8
 

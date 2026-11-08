@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSlider, QToolButton, QWidget
 
 from services.playback_controller import PlaybackController
-from styles import cpu_theme as T
+from styles import design as T
 
 
 def make_icon(kind: str, color: str, disabled: str = T.TEXT3, px: int = 16) -> QIcon:
@@ -98,30 +98,24 @@ class TransportBar(QWidget):
         ctrl.set_speed(1.0)
         self.set_total(0)
 
-    def set_total(self, total: int) -> None:
-        self._total = total
+    def set_total(self, n: int) -> None:
+        self._total = n
         for b in (self.reset_btn, self.prev_btn, self.play_btn, self.next_btn):
-            b.setEnabled(total > 0)
-        self._render_step(self.ctrl.index if total else 0)
+            b.setEnabled(n > 0)
+        self._on_step(self.ctrl.index)
 
     def _toggle(self) -> None:
-        (self.ctrl.pause if self._playing else self.ctrl.play)()
+        self.ctrl.pause() if self._playing else self.ctrl.play()
 
     def _on_state(self, playing: bool) -> None:
         self._playing = playing
         self.play_btn.setIcon(self._icons["pause" if playing else "play"])
+        self.play_btn.setToolTip("Pause" if playing else "Play")
 
     def _on_step(self, i: int) -> None:
-        self._render_step(i)
+        text = f"Step {i + 1} of {self._total}" if self._total else "Step -"
+        self.step_label.setText(text)
 
-    def _render_step(self, i: int) -> None:
-        if self._total:
-            self.step_label.setText(f"Step {i + 1} of {self._total}")
-        else:
-            self.step_label.setText("Step -")
-
-    def _on_speed(self, val: int) -> None:
-        factor = {1: 0.5, 2: 1.0, 3: 1.5, 4: 2.0, 5: 3.0, 6: 4.0, 7: 6.0, 8: 8.0, 9: 12.0,
-                  10: 16.0}[val]
-        self.ctrl.set_speed(factor)
-        self.speed_label.setText(f"{factor:g}×")
+    def _on_speed(self, v: int) -> None:
+        self.ctrl.set_speed(v / 2)
+        self.speed_label.setText(f"{v / 2:.1f}×")

@@ -15,3 +15,11 @@ def test_history_aggregates(tmp_path):
     assert len(h.recent(2)) == 2
     assert h.exec_times() == [1.5, 2.5, 3.5]
     assert h.daily_counts()[0][1] == 3
+
+def test_clear_removes_simulations_only(tmp_path):
+    h = HistoryService(tmp_path / "c.db")
+    h.record("CPU Scheduling", "FCFS", {}, {}, 1.0)
+    assert h.total() == 1
+    h.clear()
+    assert h.total() == 0 and h.recent() == []
+    assert h.path == tmp_path / "c.db"

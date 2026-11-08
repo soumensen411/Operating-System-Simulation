@@ -8,22 +8,33 @@ Provides:
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QDialog, QGridLayout, QHBoxLayout, QLabel, QStackedWidget,
-    QVBoxLayout, QWidget
+    QDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
 )
-from qfluentwidgets import (
-    BodyLabel, CaptionLabel, CardWidget, LineEdit, Pivot,
-    PrimaryPushButton, PushButton, SearchLineEdit,
-    SubtitleLabel
-)
+
 from services.system_monitor import SystemMonitor
-from styles import colors
+from styles import design as T
+from styles.stylesheet import page_qss
+from ui.components.page_shell import PageShell
 from ui.components.performance_card import PerformanceSidebarCard
 from ui.components.process_table import ProcessTable
+from ui.components.segmented import Segmented
 from ui.components.spin_box import SpinBox
+from ui.components.widgets import button, label, text_input
 from visualization.performance_graph import PerformanceGraph
+
+
+def _card() -> QFrame:
+    f = QFrame()
+    f.setObjectName("panel")
+    return f
 
 
 class NewTaskDialog(QDialog):
@@ -32,27 +43,27 @@ class NewTaskDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Create new task")
         self.setFixedWidth(360)
-        self.setStyleSheet(f"background-color: {colors.CARD}; color: {colors.TEXT};")
+        self.setStyleSheet(page_qss())
 
         layout = QVBoxLayout(self)
         layout.setSpacing(14)
         layout.setContentsMargins(20, 20, 20, 20)
 
-        layout.addWidget(SubtitleLabel("Create new process"))
+        layout.addWidget(label("Create new process", "sectionTitle"))
 
-        layout.addWidget(BodyLabel("Process Name:"))
-        self.name_edit = LineEdit()
+        layout.addWidget(label("Process Name:"))
+        self.name_edit = text_input()
         self.name_edit.setPlaceholderText("e.g. ChromeWorker.exe")
         self.name_edit.setText("SimulatorWorker.exe")
         layout.addWidget(self.name_edit)
 
-        layout.addWidget(BodyLabel("Initial CPU Usage (%):"))
+        layout.addWidget(label("Initial CPU Usage (%):"))
         self.cpu_spin = SpinBox()
         self.cpu_spin.setRange(0, 100)
         self.cpu_spin.setValue(12)
         layout.addWidget(self.cpu_spin)
 
-        layout.addWidget(BodyLabel("Initial Memory (MB):"))
+        layout.addWidget(label("Initial Memory (MB):"))
         self.mem_spin = SpinBox()
         self.mem_spin.setRange(1, 4096)
         self.mem_spin.setValue(180)
@@ -60,9 +71,9 @@ class NewTaskDialog(QDialog):
 
         btn_box = QHBoxLayout()
         btn_box.addStretch()
-        cancel_btn = PushButton("Cancel")
+        cancel_btn = button("Cancel")
         cancel_btn.clicked.connect(self.reject)
-        ok_btn = PrimaryPushButton("Create")
+        ok_btn = button("Create", "primary", 36)
         ok_btn.clicked.connect(self.accept)
         btn_box.addWidget(cancel_btn)
         btn_box.addWidget(ok_btn)
@@ -74,34 +85,21 @@ class NewTaskDialog(QDialog):
         return name, float(self.cpu_spin.value()), float(self.mem_spin.value())
 
 
-class TaskManagerPage(QWidget):
+class TaskManagerPage(PageShell):
     def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("task_manager")
+        super().__init__("task_manager", "Task manager",
+                         "Live processes and performance of this computer",
+                         scroll=False, parent=parent)
 
         self.monitor = SystemMonitor(self)
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(24, 16, 24, 16)
-        root.setSpacing(12)
-
-        # --- Top Header & Pivot Navigation ---
-        header_bar = QHBoxLayout()
-        self.title_lbl = SubtitleLabel("Task Manager")
-        header_bar.addWidget(self.title_lbl)
-        header_bar.addSpacing(24)
-
-        self.pivot = Pivot()
-        self.pivot.addItem(routeKey="processes", text="Processes", onClick=lambda: self.tab_stack.setCurrentIndex(0))
-        self.pivot.addItem(routeKey="performance", text="Performance", onClick=lambda: self.tab_stack.setCurrentIndex(1))
-        header_bar.addWidget(self.pivot)
-        header_bar.addStretch()
-
-        root.addLayout(header_bar)
+        self.pivot = Segmented(["Processes", "Performance"])
+        self.header_row.addWidget(self.pivot, 0, Qt.AlignBottom)
 
         # --- Main Tab Stack (Processes vs Performance) ---
         self.tab_stack = QStackedWidget()
-        root.addWidget(self.tab_stack, 1)
+        self.content.addWidget(self.tab_stack, 1)
+        self.pivot.currentIndexChanged.connect(self.tab_stack.setCurrentIndex)
 
         # Tab 0: Processes
         self.page_processes = self._build_processes_tab()
@@ -131,29 +129,29 @@ class TaskManagerPage(QWidget):
         toolbar = QHBoxLayout()
         toolbar.setSpacing(10)
 
-        self.search_edit = SearchLineEdit()
+        self.search_edit = text_input()
         self.search_edit.setPlaceholderText("Type a name or PID to search...")
         self.search_edit.setFixedWidth(280)
         self.search_edit.textChanged.connect(self._on_search_changed)
         toolbar.addWidget(self.search_edit)
 
-        new_task_btn = PushButton("Run new task")
+        new_task_btn = button("Run new task")
         new_task_btn.clicked.connect(self._on_new_task_clicked)
         toolbar.addWidget(new_task_btn)
 
-        self.end_task_btn = PushButton("End task")
+        self.end_task_btn = button("End task")
         self.end_task_btn.setEnabled(False)
         self.end_task_btn.clicked.connect(self._on_end_task_clicked)
         toolbar.addWidget(self.end_task_btn)
 
-        self.eff_btn = PushButton("Efficiency mode")
+        self.eff_btn = button("Efficiency mode")
         self.eff_btn.setEnabled(False)
         self.eff_btn.clicked.connect(self._on_efficiency_clicked)
         toolbar.addWidget(self.eff_btn)
 
         toolbar.addStretch()
 
-        self.pause_btn = PushButton("Pause updates")
+        self.pause_btn = button("Pause updates")
         self.pause_btn.setCheckable(True)
         self.pause_btn.clicked.connect(self._on_pause_toggled)
         toolbar.addWidget(self.pause_btn)
@@ -251,9 +249,9 @@ class TaskManagerPage(QWidget):
         title_row = QHBoxLayout()
         v_title = QVBoxLayout()
         lbl_main = QLabel("CPU")
-        lbl_main.setStyleSheet(f"font-size: 26px; font-weight: bold; color: {colors.TEXT};")
+        lbl_main.setFont(T.ui_font(24, medium=True))
         lbl_sub = QLabel("% Utilization")
-        lbl_sub.setStyleSheet(f"font-size: 11px; color: {colors.TEXT2};")
+        lbl_sub.setObjectName("caption")
         v_title.addWidget(lbl_main)
         v_title.addWidget(lbl_sub)
         title_row.addLayout(v_title)
@@ -261,7 +259,7 @@ class TaskManagerPage(QWidget):
         title_row.addStretch()
 
         self.lbl_cpu_model = QLabel(self.monitor.cpu_model)
-        self.lbl_cpu_model.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {colors.TEXT};")
+        self.lbl_cpu_model.setFont(T.ui_font(13, medium=True))
         title_row.addWidget(self.lbl_cpu_model, alignment=Qt.AlignRight | Qt.AlignTop)
 
         lay.addLayout(title_row)
@@ -271,8 +269,7 @@ class TaskManagerPage(QWidget):
         lay.addWidget(self.graph_cpu)
 
         # Bottom Stats Card
-        stats_card = CardWidget()
-        stats_card.setStyleSheet(f"CardWidget {{ background-color: {colors.CARD}; border-radius: 8px; }}")
+        stats_card = _card()
         sc_lay = QGridLayout(stats_card)
         sc_lay.setContentsMargins(16, 14, 16, 14)
         sc_lay.setHorizontalSpacing(36)
@@ -280,47 +277,47 @@ class TaskManagerPage(QWidget):
 
         # Column 0: Big Utilization & Speed
         c0 = QVBoxLayout()
-        c0.addWidget(CaptionLabel("Utilization"))
+        c0.addWidget(label("Utilization", "caption"))
         self.val_cpu_util = QLabel("0%")
-        self.val_cpu_util.setStyleSheet(f"font-size: 24px; font-weight: bold; color: {colors.TEXT};")
+        self.val_cpu_util.setFont(T.mono_font(24))
         c0.addWidget(self.val_cpu_util)
         c0.addSpacing(6)
-        c0.addWidget(CaptionLabel("Speed"))
+        c0.addWidget(label("Speed", "caption"))
         self.val_cpu_speed = QLabel("0.00 GHz")
-        self.val_cpu_speed.setStyleSheet(f"font-size: 24px; font-weight: bold; color: {colors.TEXT};")
+        self.val_cpu_speed.setFont(T.mono_font(24))
         c0.addWidget(self.val_cpu_speed)
         c0.addStretch()
         sc_lay.addLayout(c0, 0, 0, 4, 1)
 
         # Column 1: Processes, Threads, Handles, Up time
-        sc_lay.addWidget(CaptionLabel("Processes"), 0, 1)
-        self.val_cpu_procs = BodyLabel("-")
+        sc_lay.addWidget(label("Processes", "caption"), 0, 1)
+        self.val_cpu_procs = label("-")
         sc_lay.addWidget(self.val_cpu_procs, 0, 2)
 
-        sc_lay.addWidget(CaptionLabel("Threads"), 1, 1)
-        self.val_cpu_threads = BodyLabel("-")
+        sc_lay.addWidget(label("Threads", "caption"), 1, 1)
+        self.val_cpu_threads = label("-")
         sc_lay.addWidget(self.val_cpu_threads, 1, 2)
 
-        sc_lay.addWidget(CaptionLabel("Handles"), 2, 1)
-        self.val_cpu_handles = BodyLabel("-")
+        sc_lay.addWidget(label("Handles", "caption"), 2, 1)
+        self.val_cpu_handles = label("-")
         sc_lay.addWidget(self.val_cpu_handles, 2, 2)
 
-        sc_lay.addWidget(CaptionLabel("Up time"), 3, 1)
-        self.val_cpu_uptime = BodyLabel("-")
+        sc_lay.addWidget(label("Up time", "caption"), 3, 1)
+        self.val_cpu_uptime = label("-")
         sc_lay.addWidget(self.val_cpu_uptime, 3, 2)
 
         # Column 2: Hardware specs
-        sc_lay.addWidget(CaptionLabel("Base speed:"), 0, 3)
-        sc_lay.addWidget(BodyLabel(f"{self.monitor.base_mhz / 1000.0:.2f} GHz"), 0, 4)
+        sc_lay.addWidget(label("Base speed:", "caption"), 0, 3)
+        sc_lay.addWidget(label(f"{self.monitor.base_mhz / 1000.0:.2f} GHz"), 0, 4)
 
-        sc_lay.addWidget(CaptionLabel("Sockets:"), 1, 3)
-        sc_lay.addWidget(BodyLabel("1"), 1, 4)
+        sc_lay.addWidget(label("Sockets:", "caption"), 1, 3)
+        sc_lay.addWidget(label("1"), 1, 4)
 
-        sc_lay.addWidget(CaptionLabel("Cores:"), 2, 3)
-        sc_lay.addWidget(BodyLabel(str(self.monitor.physical_cores)), 2, 4)
+        sc_lay.addWidget(label("Cores:", "caption"), 2, 3)
+        sc_lay.addWidget(label(str(self.monitor.physical_cores)), 2, 4)
 
-        sc_lay.addWidget(CaptionLabel("Logical processors:"), 3, 3)
-        sc_lay.addWidget(BodyLabel(str(self.monitor.logical_cpus)), 3, 4)
+        sc_lay.addWidget(label("Logical processors:", "caption"), 3, 3)
+        sc_lay.addWidget(label(str(self.monitor.logical_cpus)), 3, 4)
 
         lay.addWidget(stats_card)
         return w
@@ -336,9 +333,9 @@ class TaskManagerPage(QWidget):
         title_row = QHBoxLayout()
         v_title = QVBoxLayout()
         lbl_main = QLabel("Memory")
-        lbl_main.setStyleSheet(f"font-size: 26px; font-weight: bold; color: {colors.TEXT};")
+        lbl_main.setFont(T.ui_font(24, medium=True))
         lbl_sub = QLabel("Memory usage")
-        lbl_sub.setStyleSheet(f"font-size: 11px; color: {colors.TEXT2};")
+        lbl_sub.setObjectName("caption")
         v_title.addWidget(lbl_main)
         v_title.addWidget(lbl_sub)
         title_row.addLayout(v_title)
@@ -347,7 +344,7 @@ class TaskManagerPage(QWidget):
 
         total_gb = self.monitor.total_memory_bytes / (1024 ** 3)
         self.lbl_mem_spec = QLabel(f"{total_gb:.1f} GB DDR4")
-        self.lbl_mem_spec.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {colors.TEXT};")
+        self.lbl_mem_spec.setFont(T.ui_font(13, medium=True))
         title_row.addWidget(self.lbl_mem_spec, alignment=Qt.AlignRight | Qt.AlignTop)
 
         lay.addLayout(title_row)
@@ -357,8 +354,7 @@ class TaskManagerPage(QWidget):
         lay.addWidget(self.graph_mem)
 
         # Bottom Stats Card
-        stats_card = CardWidget()
-        stats_card.setStyleSheet(f"CardWidget {{ background-color: {colors.CARD}; border-radius: 8px; }}")
+        stats_card = _card()
         sc_lay = QGridLayout(stats_card)
         sc_lay.setContentsMargins(16, 14, 16, 14)
         sc_lay.setHorizontalSpacing(36)
@@ -366,47 +362,47 @@ class TaskManagerPage(QWidget):
 
         # Column 0: In use & Available
         c0 = QVBoxLayout()
-        c0.addWidget(CaptionLabel("In use (Compressed)"))
+        c0.addWidget(label("In use (Compressed)", "caption"))
         self.val_mem_inuse = QLabel("0.0 GB")
-        self.val_mem_inuse.setStyleSheet(f"font-size: 24px; font-weight: bold; color: {colors.TEXT};")
+        self.val_mem_inuse.setFont(T.mono_font(24))
         c0.addWidget(self.val_mem_inuse)
         c0.addSpacing(6)
-        c0.addWidget(CaptionLabel("Available"))
+        c0.addWidget(label("Available", "caption"))
         self.val_mem_avail = QLabel("0.0 GB")
-        self.val_mem_avail.setStyleSheet(f"font-size: 24px; font-weight: bold; color: {colors.TEXT};")
+        self.val_mem_avail.setFont(T.mono_font(24))
         c0.addWidget(self.val_mem_avail)
         c0.addStretch()
         sc_lay.addLayout(c0, 0, 0, 4, 1)
 
         # Column 1: Committed, Cached, Paged, Non-paged
-        sc_lay.addWidget(CaptionLabel("Committed"), 0, 1)
-        self.val_mem_committed = BodyLabel("-")
+        sc_lay.addWidget(label("Committed", "caption"), 0, 1)
+        self.val_mem_committed = label("-")
         sc_lay.addWidget(self.val_mem_committed, 0, 2)
 
-        sc_lay.addWidget(CaptionLabel("Cached"), 1, 1)
-        self.val_mem_cached = BodyLabel("-")
+        sc_lay.addWidget(label("Cached", "caption"), 1, 1)
+        self.val_mem_cached = label("-")
         sc_lay.addWidget(self.val_mem_cached, 1, 2)
 
-        sc_lay.addWidget(CaptionLabel("Paged pool"), 2, 1)
-        self.val_mem_paged = BodyLabel("480 MB")
+        sc_lay.addWidget(label("Paged pool", "caption"), 2, 1)
+        self.val_mem_paged = label("480 MB")
         sc_lay.addWidget(self.val_mem_paged, 2, 2)
 
-        sc_lay.addWidget(CaptionLabel("Non-paged pool"), 3, 1)
-        self.val_mem_nonpaged = BodyLabel("290 MB")
+        sc_lay.addWidget(label("Non-paged pool", "caption"), 3, 1)
+        self.val_mem_nonpaged = label("290 MB")
         sc_lay.addWidget(self.val_mem_nonpaged, 3, 2)
 
         # Column 2: Hardware specs
-        sc_lay.addWidget(CaptionLabel("Speed:"), 0, 3)
-        sc_lay.addWidget(BodyLabel("5500 MT/s"), 0, 4)
+        sc_lay.addWidget(label("Speed:", "caption"), 0, 3)
+        sc_lay.addWidget(label("5500 MT/s"), 0, 4)
 
-        sc_lay.addWidget(CaptionLabel("Slots used:"), 1, 3)
-        sc_lay.addWidget(BodyLabel("2 of 2"), 1, 4)
+        sc_lay.addWidget(label("Slots used:", "caption"), 1, 3)
+        sc_lay.addWidget(label("2 of 2"), 1, 4)
 
-        sc_lay.addWidget(CaptionLabel("Form factor:"), 2, 3)
-        sc_lay.addWidget(BodyLabel("SODIMM"), 2, 4)
+        sc_lay.addWidget(label("Form factor:", "caption"), 2, 3)
+        sc_lay.addWidget(label("SODIMM"), 2, 4)
 
-        sc_lay.addWidget(CaptionLabel("Hardware reserved:"), 3, 3)
-        sc_lay.addWidget(BodyLabel("260 MB"), 3, 4)
+        sc_lay.addWidget(label("Hardware reserved:", "caption"), 3, 3)
+        sc_lay.addWidget(label("260 MB"), 3, 4)
 
         lay.addWidget(stats_card)
         return w

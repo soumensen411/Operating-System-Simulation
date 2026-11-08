@@ -6,7 +6,7 @@ from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QVBoxLayout, QWidget
 
-from styles import cpu_theme as T
+from styles import design as T
 
 DESCRIPTIONS = {
     "FCFS": "First come, first served",

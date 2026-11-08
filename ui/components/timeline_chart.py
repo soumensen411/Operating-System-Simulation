@@ -13,7 +13,7 @@ from PySide6.QtGui import QBrush, QColor, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from core.models import CpuResult
-from styles import cpu_theme as T
+from styles import design as T
 
 
 def _waits(arrival: int, completion: int, runs: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -100,8 +100,8 @@ class TimelineChart(QWidget):
     def _x(self, t: float) -> float:
         return self.GUTTER + (t - self._origin) * self._scale()
 
-    def _y(self, row: int) -> float:
-        return self.RULER_H + row * (self.LANE_H + self.LANE_GAP)
+    def _lane_y(self, lane: int) -> float:
+        return self.RULER_H + lane * (self.LANE_H + self.LANE_GAP)
 
     # ---- painting ----
     def paintEvent(self, _):
@@ -110,112 +110,107 @@ class TimelineChart(QWidget):
         if not self._result:
             p.setPen(QColor(T.TEXT3))
             p.setFont(T.ui_font(13))
-            p.drawText(self.rect(), Qt.AlignCenter, "Run a simulation to view the timeline")
+            p.drawText(self.rect(), Qt.AlignCenter, "Run a simulation to draw the schedule")
             return
-        self._draw_grid(p)
-        self._draw_lanes(p)
-        self._draw_now(p)
+        self._paint_ruler_and_grid(p)
+        self._paint_cpu_lane(p)
+        for i, pid in enumerate(self._pids, start=1):
+            self._paint_process_lane(p, i, pid)
+        self._paint_cursor(p)
 
-    def _draw_grid(self, p: QPainter) -> None:
-        span = self._end - self._origin
-        tick = 1 if span <= 20 else (2 if span <= 40 else 5 * max(1, math.ceil(span / 100)))
-        w, bottom = self.width(), self.height() - self.PAD_B
-        p.setFont(T.mono_font(11))
-        t = self._origin
+    def _paint_ruler_and_grid(self, p: QPainter) -> None:
+        scale = self._scale()
+        steps = (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000)
+        unit = next((u for u in steps if u * scale >= 28), 1000)
+        bottom = self.height() - self.PAD_B
+        t = math.ceil(self._origin / unit) * unit
+        p.setFont(T.mono_font(11, medium=False))
         while t <= self._end:
             x = self._x(t)
-            is_cursor = abs(t - self._cursor) < 0.25
-            is_zero = t == 0
-            alpha = 180 if is_zero else 70
-            p.setPen(QPen(QColor(T.AMBER if is_cursor else T.LINE), 1))
-            p.drawLine(QPointF(x, self.RULER_H - 6), QPointF(x, bottom))
-            p.setPen(QColor(T.AMBER if is_cursor else (T.TEXT2 if is_zero else T.TEXT3)))
-            p.drawText(QRectF(x - 16, 12, 32, 16), Qt.AlignCenter, f"{t}")
-            t += tick
+            p.setPen(QPen(QColor(T.LINE), 1))
+            p.drawLine(QPointF(x, self.RULER_H - 4), QPointF(x, bottom))
+            p.setPen(QColor(T.TEXT3))
+            p.drawText(QRectF(x - 20, 26, 40, 14), Qt.AlignCenter, str(t))
+            t += unit
 
-    def _draw_lanes(self, p: QPainter) -> None:
-        p.setPen(QColor(T.TEXT3))
-        p.setFont(T.mono_font(11))
-        p.drawText(QRectF(0, self._y(0), self.GUTTER - 8, self.LANE_H),
-                   Qt.AlignRight | Qt.AlignVCenter, "CPU")
-        for i, pid in enumerate(self._pids):
-            is_active = pid == self._running
-            p.setPen(QColor(T.AMBER if is_active else T.TEXT2))
-            p.setFont(T.mono_font(12, medium=is_active))
-            p.drawText(QRectF(0, self._y(i + 1), self.GUTTER - 8, self.LANE_H),
-                       Qt.AlignRight | Qt.AlignVCenter, pid)
+    def _block(self, p, lane: int, s: float, e: float, current: bool, label: str | None) -> None:
+        if e <= s:
+            return
+        x0, x1 = self._x(s), self._x(e)
+        rect = QRectF(x0, self._lane_y(lane) + 2, max(2.0, x1 - x0), self.LANE_H - 4)
+        p.setPen(QPen(QColor(T.PANEL), 1))
+        p.setBrush(QColor(T.AMBER if current else T.BLOCK))
+        p.drawRoundedRect(rect, 4, 4)
+        if label and rect.width() >= 26:
+            p.setPen(QColor(T.ON_AMBER if current else T.TEXT))
+            p.setFont(T.mono_font(11))
+            p.drawText(rect, Qt.AlignCenter, label)
 
-        # process lanes: arrival ring, waiting dashed lines, past runs
-        for i, pid in enumerate(self._pids):
-            y = self._y(i + 1)
-            arr = self._arrival[pid]
-            if arr <= self._reveal:
-                ax = self._x(arr)
-                p.setPen(QPen(QColor(T.TEXT2), 1.5))
-                p.setBrush(QColor(T.PANEL))
-                p.drawEllipse(QPointF(ax, y + self.LANE_H / 2), 4, 4)
-            for s, e in self._wait.get(pid, []):
-                if s >= self._reveal:
-                    continue
-                x0, x1 = self._x(s), self._x(min(float(e), self._reveal))
-                if x1 > x0:
-                    pen = QPen(QColor(T.TEXT3), 1, Qt.DashLine)
-                    pen.setDashPattern([3, 3])
-                    p.setPen(pen)
-                    mid = y + self.LANE_H / 2
-                    p.drawLine(QPointF(x0, mid), QPointF(x1, mid))
-            for s, e in self._runs.get(pid, []):
-                self._draw_run(p, pid, s, e, y)
+    def _draw_runs(self, p, lane: int, pid: str, runs: list[tuple[int, int]]) -> None:
+        for s, e in runs:
+            if s >= self._reveal:
+                break
+            e_vis = min(e, self._reveal)
+            if pid == self._running and s <= self._cursor < e:
+                self._block(p, lane, s, self._cursor, False, pid)
+                self._block(p, lane, self._cursor, e_vis, True, pid)
+            else:
+                self._block(p, lane, s, e_vis, False, pid)
 
-        # CPU lane: past runs and the active segment
-        cpu_y = self._y(0)
+    def _lane_label(self, p, lane: int, text: str, color: str) -> None:
+        p.setPen(QColor(color))
+        p.setFont(T.mono_font(12))
+        p.drawText(QRectF(0, self._lane_y(lane), self.GUTTER - 8, self.LANE_H),
+                   Qt.AlignVCenter | Qt.AlignLeft, text)
+
+    def _paint_cpu_lane(self, p: QPainter) -> None:
+        self._lane_label(p, 0, "CPU", T.TEXT2)
         for seg in self._result.segments:
-            if seg.pid:
-                self._draw_run(p, seg.pid, seg.start, seg.end, cpu_y, label=True)
-            elif seg.start < self._reveal:
-                x0 = self._x(seg.start)
-                x1 = self._x(min(float(seg.end), self._reveal))
-                if x1 > x0:
-                    rect = QRectF(x0, cpu_y + 4, x1 - x0, self.LANE_H - 8)
-                    p.setPen(QPen(QColor(T.LINE), 1))
-                    p.setBrush(QColor(T.INSET))
-                    p.drawRoundedRect(rect, 4, 4)
-                    p.setPen(QColor(T.TEXT3))
-                    p.setFont(T.ui_font(11))
-                    p.drawText(rect, Qt.AlignCenter, "idle")
+            if seg.start >= self._reveal:
+                break
+            if seg.pid is None:                      # idle: hatched, quiet
+                x0, x1 = self._x(seg.start), self._x(min(seg.end, self._reveal))
+                rect = QRectF(x0, self._lane_y(0) + 2, max(2.0, x1 - x0), self.LANE_H - 4)
+                p.setPen(QPen(QColor(T.LINE), 1))
+                p.setBrush(QBrush(QColor(T.LINE), Qt.BDiagPattern))
+                p.drawRoundedRect(rect, 4, 4)
+            else:
+                self._draw_runs(p, 0, seg.pid, [(seg.start, seg.end)])
 
-    def _draw_run(self, p: QPainter, pid: str, s: int, e: int, y: float,
-                  label: bool = False) -> None:
-        if s >= self._reveal:
-            return
-        t_now = self._cursor
-        active = (s <= t_now < e) and (pid == self._running)
-        c0, c1 = self._x(s), self._x(min(float(e), self._reveal))
-        if c1 <= c0:
-            return
-        rect = QRectF(c0, y + 2, c1 - c0, self.LANE_H - 4)
-        p.setPen(Qt.NoPen)
-        if active:
-            p.setBrush(QColor(T.AMBER))
-            p.drawRoundedRect(rect, 6, 6)
-            if label or rect.width() >= 24:
-                p.setPen(QColor(T.ON_AMBER))
-                p.setFont(T.mono_font(12, medium=True))
-                p.drawText(rect, Qt.AlignCenter, pid)
+    def _paint_process_lane(self, p: QPainter, lane: int, pid: str) -> None:
+        cur = self._cursor
+        if pid == self._running:
+            color = T.AMBER
+        elif cur >= self._done[pid] or cur < self._arrival[pid]:
+            color = T.TEXT3
         else:
-            p.setBrush(QColor(T.BLOCK))
-            p.drawRoundedRect(rect, 6, 6)
-            if (label or rect.width() >= 24) and s < t_now:
-                p.setPen(QColor(T.TEXT))
-                p.setFont(T.mono_font(11))
-                p.drawText(rect, Qt.AlignCenter, pid)
+            color = T.TEXT2
+        self._lane_label(p, lane, pid, color)
+        cy = self._lane_y(lane) + self.LANE_H / 2
+        pen = QPen(QColor(T.TEXT3), 1.25)
+        pen.setDashPattern([3, 3])
+        for s, e in self._wait[pid]:
+            if s >= self._reveal:
+                break
+            p.setPen(pen)
+            p.drawLine(QPointF(self._x(s), cy), QPointF(self._x(min(e, self._reveal)), cy))
+        self._draw_runs(p, lane, pid, self._runs[pid])
+        if self._arrival[pid] <= self._reveal:      # arrival ring
+            p.setPen(QPen(QColor(T.TEXT2), 1.5))
+            p.setBrush(QColor(T.PANEL))
+            p.drawEllipse(QPointF(self._x(self._arrival[pid]), cy), 3.5, 3.5)
 
-    def _draw_now(self, p: QPainter) -> None:
+    def _paint_cursor(self, p: QPainter) -> None:
         x = self._x(self._cursor)
-        top = self.RULER_H - 8
-        bottom = self.height() - self.PAD_B
-        p.setPen(QPen(QColor(T.AMBER), 2))
-        p.drawLine(QPointF(x, top), QPointF(x, bottom))
-        p.setBrush(QBrush(QColor(T.AMBER)))
+        p.setPen(QPen(QColor(T.AMBER), 1.5))
+        p.drawLine(QPointF(x, 22), QPointF(x, self.height() - self.PAD_B))
+        text = f"t = {round(self._cursor)}"
+        p.setFont(T.mono_font(11))
+        w = p.fontMetrics().horizontalAdvance(text) + 16
+        px = min(max(x - w / 2, self.GUTTER - 8), self.width() - w - 2)
+        pill = QRectF(px, 2, w, 20)
         p.setPen(Qt.NoPen)
-        p.drawPolygon([QPointF(x - 5, top - 6), QPointF(x + 5, top - 6), QPointF(x, top)])
+        p.setBrush(QColor(T.AMBER))
+        p.drawRoundedRect(pill, 6, 6)
+        p.setPen(QColor(T.ON_AMBER))
+        p.drawText(pill, Qt.AlignCenter, text)

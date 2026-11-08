@@ -1,71 +1,79 @@
-"""Theme tokens for the graphite + amber timetable board aesthetic.
-Harmonized with styles.cpu_theme so the entire project shares one cohesive visual language.
+"""Design tokens: dark obsidian glassmorphism with neon emerald / mint accents.
+Inspired by the GLASSERMORTISIN and Neon Glass design specs.
 """
-from styles import cpu_theme as T
 
-# Base surfaces
-BG = T.BG              # "#141414" deep neutral graphite page
-BG2 = T.PANEL          # "#1B1B1B" raised panel surface
-BG3 = T.INSET          # "#242423" tertiary / inset surface
-CARD = T.PANEL         # "#1B1B1B" card base
-CARD_SOLID = T.PANEL   # "#1B1B1B"
-CARD_GLASS = T.PANEL   # "#1B1B1B"
-CARD_HOVER = T.INSET   # "#242423" hover / selected row
-LINE = T.LINE          # "#2E2E2C" hairlines
-BORDER = T.LINE        # "#2E2E2C"
-BORDER_GLOW = T.AMBER  # "#F2A33A"
-BORDER_ACCENT = T.AMBER # "#F2A33A"
-BORDER_NEON = T.AMBER  # "#F2A33A" signal lamp amber
+# Obsidian glass surfaces with deep dark greenish/teal undertones
+BG = "#080E10"              # Deep canvas background
+PANEL = "#0F181A"           # Frosted glass panel surface
+PANEL_GLASS = "rgba(15, 25, 27, 0.82)"
+PANEL_GLASS_HOVER = "rgba(22, 38, 41, 0.90)"
+INSET = "#142326"           # Inset elements, cards, inputs
+INSET_GLASS = "rgba(20, 35, 38, 0.70)"
+LINE = "#1C3336"            # Hairlines, subtle borders
+LINE_GLASS = "rgba(255, 255, 255, 0.12)"     # Polished glass border
+LINE_SHINE = "rgba(255, 255, 255, 0.28)"     # Specular top rim shine
 
-# Accents
-ACCENT = T.AMBER              # "#F2A33A" signal lamp amber
-ACCENT_LIGHT = T.AMBER_HOVER  # "#F5B25A"
-ACCENT_DIM = "rgba(242, 163, 58, 0.15)"
-ACCENT_NEON = T.AMBER         # "#F2A33A"
-ACCENT2 = "#E5A038"           # Golden amber
-ACCENT2_LIGHT = "#F5B25A"
-ACCENT2_DIM = "rgba(229, 160, 56, 0.15)"
-ON_ACCENT = T.ON_AMBER        # "#1A1204" (dark text on amber, 9:1 contrast)
-TEXT_ON_ACCENT = T.ON_AMBER
+# Typography: crisp ice-white and muted sage/slate
+TEXT = "#F2F7F6"            # Primary text
+TEXT2 = "#9BB4B0"           # Secondary text
+TEXT3 = "#68827E"           # Muted captions & metadata
+BLOCK = "#233A3D"           # Neutral work blocks
 
-# Gradient endpoints
-GRAD_START = T.AMBER
-GRAD_MID = "#E5A038"
-GRAD_END = "#D97706"
+# Vibrant Neon Emerald / Mint (matches the Neon Glass inspiration images)
+NEON = "#00E5A3"
+NEON_HOVER = "#24F8B7"
+NEON_PRESSED = "#00BD86"
+NEON_GLOW = "rgba(0, 229, 163, 0.35)"
+NEON_DIM = "rgba(0, 229, 163, 0.12)"
+ON_NEON = "#031711"         # High-contrast dark text on neon emerald
 
-# Functional statuses
-SUCCESS = "#4ADE80"           # Crisp green
-SUCCESS_DIM = "rgba(74, 222, 128, 0.15)"
-WARNING = T.AMBER             # Signal amber
-WARNING_DIM = "rgba(242, 163, 58, 0.15)"
-ERROR = "#EF4444"             # Red
-ERROR_DIM = "rgba(239, 68, 68, 0.15)"
-INFO = "#60A5FA"              # Blue
+# Amber / Primary Accent tokens mapped to neon emerald
+AMBER = NEON
+AMBER_HOVER = NEON_HOVER
+AMBER_PRESSED = NEON_PRESSED
+ON_AMBER = ON_NEON
 
-# Typography
-TEXT = T.TEXT                 # "#ECEBE8" primary text
-TEXT2 = T.TEXT2               # "#A3A29D" secondary text
-TEXT3 = T.TEXT3               # "#86857F" muted captions / meta
-TEXT_MUTED = T.TEXT3          # "#86857F" backwards compat
-TEXT_PRIMARY = T.TEXT
-TEXT_SECONDARY = T.TEXT2
+# Semantic statuses
+SUCCESS = "#00E5A3"         # Safe, hit, granted
+SUCCESS_DIM = "#0D382B"
+ERROR = "#FF5C5C"           # Unsafe, fault, denied
+ERROR_DIM = "#4A1818"
+WARNING = "#FBBF24"
 
-# Idle / empty states
-IDLE = "#2B2B2A"              # Idle blocks
-BLOCK = T.BLOCK               # "#55544F" completed CPU blocks
+# Legacy aliases for backward compatibility across all modules
+BG2 = PANEL
+BG3 = INSET
+CARD = INSET
+CARD_SOLID = PANEL
+CARD_GLASS = PANEL_GLASS
+CARD_HOVER = INSET
+BORDER = LINE
+BORDER_GLOW = NEON
+BORDER_ACCENT = NEON
+BORDER_NEON = NEON
+ACCENT = NEON
+ACCENT_LIGHT = NEON_HOVER
+ACCENT_DIM = NEON_DIM
+ACCENT_NEON = NEON
+ACCENT2 = TEXT2
+IDLE = LINE
+SAFE = SUCCESS
+DANGER = ERROR
+TEXT_MUTED = TEXT3
+TEXT_PRIMARY = TEXT
+TEXT_SECONDARY = TEXT2
+TEXT_ON_ACCENT = ON_NEON
 
-# Curated process colors harmonious with graphite & amber
+# Categorical cyber glass palette for processes and resources
 PROCESS_COLORS = [
-    "#F2A33A",  # Signal Amber
-    "#60A5FA",  # Sky Blue
-    "#34D399",  # Mint
-    "#F472B6",  # Pink
-    "#A78BFA",  # Purple
-    "#38BDF8",  # Cyan
-    "#FB923C",  # Orange
-    "#4ADE80",  # Green
-    "#FACC15",  # Yellow
-    "#E879F9",  # Fuchsia
+    "#00E5A3",  # Neon Emerald
+    "#38BDF8",  # Neon Cyan
+    "#818CF8",  # Neon Indigo
+    "#C084FC",  # Neon Purple
+    "#F472B6",  # Neon Pink
+    "#FB923C",  # Neon Orange
+    "#FACC15",  # Neon Yellow
+    "#2DD4BF",  # Neon Teal
 ]
 
 
