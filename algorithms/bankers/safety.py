@@ -78,13 +78,14 @@ def check_safety(alloc: Matrix, maximum: Matrix, available: list[int]) -> Safety
             if finished[i]:
                 continue
             if all(need[i][j] <= work[j] for j in range(m)):
-                note = (f"P{i}: Need {list(need[i])} <= Work {work}, so it can finish "
-                        f"and releases {alloc[i]}.")
+                prev_work = list(work)
                 work = [w + a for w, a in zip(work, alloc[i])]
                 finished[i], progress = True, True
                 seq.append(i)
+                note = (f"P{i}: Need {list(need[i])} <= Work {prev_work} (Satisfied). "
+                        f"P{i} executes, finishes, and releases {alloc[i]} -> New Work = {work}.")
             else:
-                short = ", ".join(_r(j) for j in range(m) if need[i][j] > work[j])
+                short = ", ".join(f"{_r(j)} (needs {need[i][j]}, free {work[j]})" for j in range(m) if need[i][j] > work[j])
                 note = f"P{i}: Need {list(need[i])} exceeds Work {work} in {short}; skipped for now."
             steps.append(BankerStep(i, tuple(work), tuple(finished), tuple(seq), note))
 

@@ -43,12 +43,12 @@ def test_cpu_scheduling_ui(qapp):
     page.run()
     assert page.result is not None
     assert page.result_table.rowCount() == 4
-    assert page.stat_wait._value.text() != "-"
+    assert page.fig["avg_waiting"].value.text() != "-"
 
     # Test step walkthrough
     for step_idx in range(len(page.result.steps)):
         page._show_step(step_idx)
-    assert "t =" in page.status_label.text()
+    assert page.strip.step is page.result.steps[-1]
 
 
 def test_bankers_algorithm_ui(qapp):
@@ -77,7 +77,7 @@ def test_bankers_algorithm_ui(qapp):
     # Step walkthrough
     for step_idx in range(len(page.result.steps)):
         page._show_step(step_idx)
-    assert "STATUS: SAFE" in page.status_banner.text()
+    assert page.status_banner.text().startswith("Safe")
     assert page.graph._status == "safe"
 
     # Request test
@@ -96,7 +96,7 @@ def test_bankers_algorithm_ui(qapp):
     assert page.result.safe is False
     for step_idx in range(len(page.result.steps)):
         page._show_step(step_idx)
-    assert "UNSAFE" in page.status_banner.text() or "DEADLOCK" in page.status_banner.text()
+    assert page.status_banner.text().startswith("Unsafe")
     assert page.graph._status == "deadlock"
 
     # Switch back to Multi-Instance
@@ -137,3 +137,55 @@ def test_multi_instance_rag(qapp):
     rg.show()
     qapp.processEvents()
     rg.repaint()
+
+
+def test_spin_field_and_segmented(qapp):
+    from ui.components.segmented import Segmented
+    from ui.components.spin_field import SpinField
+
+    spin = SpinField(1, 5, 2)
+    spin.show()
+    qapp.processEvents()
+    assert spin.value() == 2 and spin.lineEdit().geometry().width() >= 24
+    spin.plus.click()
+    assert spin.value() == 3
+    spin.setValue(99)                       # clamped to the range
+    assert spin.value() == 5
+
+    seen = []
+    seg = Segmented(["A", "B", "C"])
+    seg.currentIndexChanged.connect(seen.append)
+    assert seg.currentIndex() == 0 and seen == []
+    seg.setCurrentIndex(2)
+    assert seg.currentText() == "C" and seen == [2]
+    seg.clear()
+    seg.addItems(["X", "Y"])
+    assert seg.currentIndex() == 0 and seg.currentText() == "X"
+
+
+def test_dashboard_reads_history_and_settings_clears_it(qapp, tmp_path, monkeypatch):
+    import services.history_service as hs
+    from ui.dashboard import DashboardPage
+
+    svc = hs.HistoryService(tmp_path / "d.db")
+    monkeypatch.setattr(hs, "_instance", svc)
+    svc.record("CPU Scheduling", "FCFS", {}, {}, 1.0)
+    svc.record("CPU Scheduling", "FCFS", {}, {}, 3.0)
+    page = DashboardPage([("CPU Scheduling", lambda: None), ("Disk Scheduling", lambda: None)],
+                         ready={"CPU Scheduling"})
+    page.refresh()
+    assert page.fig["total"].value.text() == "2"
+    assert page.fig["top"].value.text() == "FCFS"
+    assert page.fig["modules"].value.text() == "1 of 2"
+    svc.clear()
+    page.refresh()
+    assert page.fig["total"].value.text() == "0" and page.fig["top"].value.text() == "-"
+
+
+def test_cpu_figures_and_timeline_follow_the_run(qapp):
+    page = CpuSchedulingPage()
+    page.algo.setCurrentText("SRTF")
+    page.run()
+    assert page.fig["avg_waiting"].value.text() == "3.00"
+    assert page.fig["avg_turnaround"].value.text() == "7.00"
+    assert page.result_table.rowCount() == 4

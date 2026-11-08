@@ -2,6 +2,7 @@
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QWidget
+
 from styles import colors
 
 
@@ -95,7 +96,7 @@ class FrameView(QWidget):
 
         for k, pg in enumerate(self._refs):
             st = self._steps[k] if k <= self._upto else None
-            fill = (colors.SUCCESS if st.hit else colors.ERROR) if st else colors.CARD
+            fill = (colors.SUCCESS_DIM if st.hit else colors.ERROR_DIM) if st else colors.CARD
             cell(k, 0, fill, str(pg), colors.WARNING if k == self._upto else None)
             if not st:
                 continue
@@ -103,5 +104,5 @@ class FrameView(QWidget):
                 v = st.frames[r]
                 prev = self._steps[k - 1].frames[r] if k > 0 else None
                 changed = (not st.hit) and v is not None and v != prev
-                cell(k, r + 1, colors.ACCENT2 if changed else colors.CARD, "" if v is None else str(v))
-            cell(k, self._frames + 1, colors.SUCCESS if st.hit else colors.ERROR, "H" if st.hit else "F")
+                cell(k, r + 1, colors.CARD, "" if v is None else str(v), colors.AMBER if changed else None)
+            cell(k, self._frames + 1, colors.SUCCESS_DIM if st.hit else colors.ERROR_DIM, "H" if st.hit else "F")

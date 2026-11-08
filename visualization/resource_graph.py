@@ -7,10 +7,13 @@ Textbook standard specification:
 - Request Edge (Waiting): Originates from the Process circle border and points to the Resource rectangle border.
 """
 from __future__ import annotations
+
 import math
+
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
+
 from styles import colors
 
 P_RADIUS = 26.0      # Process circle radius (52px diameter)
@@ -234,7 +237,7 @@ class ResourceGraph(QWidget):
                     start_pt = dot_origin + off
                     end_pt = QPointF(pp[i].x() - ux * P_RADIUS, pp[i].y() - uy * P_RADIUS) + off
 
-                    edge_color = colors.WARNING if is_eval else "#22C55E"
+                    edge_color = colors.AMBER if is_eval else colors.TEXT2
                     pen = QPen(QColor(edge_color), 2.2 if is_eval else 1.8)
                     p.setPen(pen)
                     p.drawLine(start_pt, end_pt)
@@ -257,8 +260,9 @@ class ResourceGraph(QWidget):
                     start_pt = QPointF(pp[i].x() + ux * P_RADIUS, pp[i].y() + uy * P_RADIUS) + off
                     end_pt = rect_intersection(rp[j], R_WIDTH / 2, R_HEIGHT / 2, start_pt)
 
-                    edge_color = colors.WARNING if is_eval else "#38BDF8"
+                    edge_color = colors.AMBER if is_eval else colors.TEXT3
                     pen = QPen(QColor(edge_color), 2.2 if is_eval else 1.8)
+                    pen.setStyle(Qt.DashLine)
                     p.setPen(pen)
                     p.drawLine(start_pt, end_pt)
                     draw_arrow_head(p, end_pt, ux, uy, edge_color, size=11.0)
@@ -274,17 +278,17 @@ class ResourceGraph(QWidget):
             is_fin = self._finished and i < len(self._finished) and self._finished[i]
 
             if is_eval:
-                border_color = colors.WARNING
+                border_color = colors.AMBER
                 border_width = 3.2
-                fill_color = QColor(139, 92, 246, 220)  # accent
+                fill_color = QColor(colors.INSET)
             elif is_fin:
-                border_color = "#22C55E"
+                border_color = colors.SUCCESS
                 border_width = 2.0
-                fill_color = QColor(34, 197, 94, 220)
+                fill_color = QColor(colors.SUCCESS_DIM)
             else:
-                border_color = "#4ADE80"
-                border_width = 2.0
-                fill_color = QColor(22, 101, 52)  # rich dark mint
+                border_color = colors.TEXT2
+                border_width = 1.6
+                fill_color = QColor(colors.INSET)
 
             p.setPen(QPen(QColor(border_color), border_width))
             p.setBrush(fill_color)
@@ -302,9 +306,8 @@ class ResourceGraph(QWidget):
         for j, c in enumerate(rp):
             r_rect = QRectF(c.x() - R_WIDTH / 2, c.y() - R_HEIGHT / 2, R_WIDTH, R_HEIGHT)
 
-            # Mint-green filled rectangle
-            p.setPen(QPen(QColor("#4ADE80"), 2.0))
-            p.setBrush(QColor(22, 101, 52))
+            p.setPen(QPen(QColor(colors.TEXT2), 1.6))
+            p.setBrush(QColor(colors.BG))
             p.drawRoundedRect(r_rect, 6, 6)
 
             # Resource name and total instances outside rectangle
@@ -334,34 +337,34 @@ class ResourceGraph(QWidget):
 
                 if is_allocated:
                     # Allocated dot (solid bright green)
-                    p.setPen(QPen(QColor("#14532D"), 1.0))
-                    p.setBrush(QColor("#4ADE80"))
+                    p.setPen(QPen(QColor(colors.BG), 1.0))
+                    p.setBrush(QColor(colors.TEXT))
                     p.drawEllipse(dot_pt, DOT_RADIUS, DOT_RADIUS)
                 else:
                     # Free/available dot (hollow circle)
-                    p.setPen(QPen(QColor("#94A3B8"), 1.4))
-                    p.setBrush(QColor("#0F172A"))
+                    p.setPen(QPen(QColor(colors.TEXT3), 1.4))
+                    p.setBrush(QColor(colors.PANEL))
                     p.drawEllipse(dot_pt, DOT_RADIUS - 0.5, DOT_RADIUS - 0.5)
 
         # 6. Title & Legend at the bottom
         bottom_rect = QRectF(16, self.height() - 44, self.width() - 32, 20)
         legend_rect = QRectF(16, self.height() - 24, self.width() - 32, 18)
 
-        kind_str = "MULTI-INSTANCE" if is_multi else "SINGLE INSTANCE"
+        kind_str = "Multi-instance" if is_multi else "Single-instance"
         p.setFont(QFont("Segoe UI", 10, QFont.Bold))
 
         if self._status == "deadlock" or (not is_multi and self._has_cycle()):
             p.setPen(QColor(colors.ERROR))
-            p.drawText(bottom_rect, Qt.AlignCenter, f"{kind_str} RESOURCE TYPE WITH DEADLOCK")
+            p.drawText(bottom_rect, Qt.AlignCenter, f"{kind_str}: deadlock")
         elif self._status == "safe":
             p.setPen(QColor(colors.SUCCESS))
-            p.drawText(bottom_rect, Qt.AlignCenter, f"{kind_str} RESOURCE TYPE — SAFE STATE (NO DEADLOCK)")
+            p.drawText(bottom_rect, Qt.AlignCenter, f"{kind_str}: safe state, no deadlock")
         else:
             p.setPen(QColor(colors.TEXT))
-            p.drawText(bottom_rect, Qt.AlignCenter, f"{kind_str} RESOURCE ALLOCATION GRAPH (RAG)")
+            p.drawText(bottom_rect, Qt.AlignCenter, f"{kind_str} resource allocation graph")
 
         p.setFont(QFont("Segoe UI", 8))
         p.setPen(QColor(colors.TEXT2))
         p.drawText(legend_rect, Qt.AlignCenter,
-                   "● Allocated Instance Dot    ○ Available Instance Dot    "
-                   "□ Resource Type (Multi-Instance)    ○ Process    → Holding Edge    → Request Edge")
+                   "Filled dot: instance in use    Hollow dot: instance free    "
+                   "Solid arrow: holding    Dashed arrow: waiting for")

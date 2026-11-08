@@ -1,164 +1,158 @@
-from dataclasses import asdict
+"""CPU scheduling page: process rail on the left, schedule stage on the right."""
+from __future__ import annotations
+
 import time
+from dataclasses import asdict
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import (QHBoxLayout, QHeaderView, QTableWidgetItem, QVBoxLayout, QWidget)
-from qfluentwidgets import (BodyLabel, CardWidget, CheckBox, ComboBox, InfoBar, InfoBarPosition,
-                            PrimaryPushButton, PushButton, SubtitleLabel, TableWidget)
+from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QVBoxLayout, QWidget
+from qfluentwidgets import InfoBar, InfoBarPosition
+
 from algorithms.cpu_scheduling.engine import ALGORITHMS, simulate
 from core.models import CpuResult, Process
 from services.history_service import get_history
 from services.playback_controller import PlaybackController
-from styles import colors
-from ui.components.gantt_chart import GanttChart
-from ui.components.matrix_table import TableCellDelegate
-from ui.components.scroll_page import make_scrollable
-from ui.components.simulation_controls import SimulationControls
-from ui.components.spin_box import SpinBox
-from ui.components.stat_card import StatCard
+from ui.components.algorithm_list import AlgorithmList
+from ui.components.page_shell import PageShell
+from ui.components.spin_field import SpinField
+from ui.components.stage_strip import StageStrip
+from ui.components.timeline_chart import TimelineChart
+from ui.components.transport_bar import TransportBar
+from ui.components.widgets import (
+    Figure,
+    FigureGrid,
+    button,
+    divider,
+    fit_table,
+    label,
+    make_table,
+    panel,
+    table_item,
+)
 
 SAMPLE = [("P1", 0, 7, 2), ("P2", 2, 4, 1), ("P3", 4, 1, 3), ("P4", 5, 4, 2)]
+MAX_INPUT_ROWS = 8
+RAIL_W = 288
 
 
-class CpuSchedulingPage(QWidget):
+class CpuSchedulingPage(PageShell):
     def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("cpuSchedulingPage")
+        super().__init__("cpuSchedulingPage", "CPU scheduling",
+                         "Compare how each policy orders the same processes", parent=parent)
         self.result: CpuResult | None = None
         self.ctrl = PlaybackController(self)
 
-        root = make_scrollable(self, "cpuScheduling")
-        root.addWidget(SubtitleLabel("CPU Scheduling"))
+        body = QHBoxLayout()
+        body.setSpacing(16)
+        body.addWidget(self._build_rail(), 0, Qt.AlignTop)
+        body.addLayout(self._build_stage(), 1)
+        self.content.addLayout(body)
+        self.content.addStretch()
 
-        # --- 1. Process Input & Configuration Card ---
-        card = CardWidget()
-        cl = QVBoxLayout(card)
-        cl.setSpacing(12)
-        cl.addWidget(SubtitleLabel("Process Configuration"))
-
-        self.table = TableWidget()
-        self.table.setItemDelegate(TableCellDelegate(self.table))
-        self.table.setColumnCount(4)
-        self.table.setHorizontalHeaderLabels(["PID", "Arrival Time", "Burst Time", "Priority"])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.table.verticalHeader().hide()
-        self.table.setAlternatingRowColors(True)
-        self.table.setMinimumHeight(180)
-        cl.addWidget(self.table)
-
-        bar = QHBoxLayout()
-        self.algo = ComboBox()
-        self.algo.addItems(list(ALGORITHMS))
-
-        self.quantum_label = BodyLabel("Quantum:")
-        self.quantum = SpinBox()
-        self.quantum.setRange(1, 100)
-        self.quantum.setValue(2)
-        self.quantum.setFixedWidth(115)
-
-        self.preempt = CheckBox("Preemptive")
-
-        add_btn = PushButton("Add process")
-        del_btn = PushButton("Remove selected")
-        reset_sample_btn = PushButton("Reset sample")
-        run_btn = PrimaryPushButton("Run simulation")
-
-        for w in (BodyLabel("Algorithm:"), self.algo, self.quantum_label, self.quantum, self.preempt,
-                  add_btn, del_btn, reset_sample_btn):
-            bar.addWidget(w)
-        bar.addStretch()
-        bar.addWidget(run_btn)
-        cl.addLayout(bar)
-        root.addWidget(card)
-
-        # --- 2. Gantt Chart & Playback Card ---
-        vis_card = CardWidget()
-        vis_lay = QVBoxLayout(vis_card)
-        vis_lay.setSpacing(10)
-        vis_lay.addWidget(SubtitleLabel("Gantt Chart & Playback"))
-
-        self.gantt = GanttChart()
-        vis_lay.addWidget(self.gantt)
-
-        self.queue_label = BodyLabel("Ready queue: -")
-        self.queue_label.setStyleSheet(f"font-weight: 500; color: {colors.TEXT};")
-        self.status_label = BodyLabel("Press 'Run simulation' to start.")
-        self.status_label.setStyleSheet(f"color: {colors.TEXT2};")
-        vis_lay.addWidget(self.queue_label)
-        vis_lay.addWidget(self.status_label)
-        vis_lay.addWidget(SimulationControls(self.ctrl))
-        root.addWidget(vis_card)
-
-        # --- 3. Performance Metrics Cards ---
-        metric_card = CardWidget()
-        metric_lay = QVBoxLayout(metric_card)
-        metric_lay.setSpacing(10)
-        metric_lay.addWidget(SubtitleLabel("Performance Metrics"))
-
-        stats_row = QHBoxLayout()
-        self.stat_wait = StatCard("Avg Waiting Time")
-        self.stat_turnaround = StatCard("Avg Turnaround Time")
-        self.stat_response = StatCard("Avg Response Time")
-        self.stat_util = StatCard("CPU Utilization")
-        self.stat_throughput = StatCard("Throughput")
-
-        for sc in (self.stat_wait, self.stat_turnaround, self.stat_response, self.stat_util, self.stat_throughput):
-            stats_row.addWidget(sc)
-        metric_lay.addLayout(stats_row)
-        root.addWidget(metric_card)
-
-        # --- 4. Process Statistics Table Card ---
-        res_card = CardWidget()
-        res_lay = QVBoxLayout(res_card)
-        res_lay.setSpacing(10)
-        res_lay.addWidget(SubtitleLabel("Process Execution Details"))
-
-        self.result_table = TableWidget()
-        self.result_table.setColumnCount(5)
-        self.result_table.setHorizontalHeaderLabels(
-            ["PID", "Completion Time", "Turnaround Time", "Waiting Time", "Response Time"])
-        self.result_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.result_table.verticalHeader().hide()
-        self.result_table.setAlternatingRowColors(True)
-        self.result_table.setMinimumHeight(160)
-        res_lay.addWidget(self.result_table)
-        root.addWidget(res_card)
-
-        root.addStretch()
-
-        # Connect signals
         self.algo.currentTextChanged.connect(self._on_algo_changed)
-        add_btn.clicked.connect(self._add_next_process)
-        del_btn.clicked.connect(self._remove_selected)
-        reset_sample_btn.clicked.connect(self._load_sample_rows)
-        run_btn.clicked.connect(self.run)
+        self.add_btn.clicked.connect(self._add_next_process)
+        self.del_btn.clicked.connect(self._remove_selected)
+        self.reset_btn.clicked.connect(self._load_sample_rows)
+        self.run_btn.clicked.connect(self.run)
         self.ctrl.step_changed.connect(self._show_step)
 
-        # Initial state
         self._load_sample_rows()
         self._on_algo_changed(self.algo.currentText())
 
+    # ---- layout ----
+    def _build_rail(self):
+        rail, lay = panel()
+        rail.setFixedWidth(RAIL_W)
+        lay.setSpacing(8)
+
+        lay.addWidget(label("Algorithm", "sectionTitle"))
+        self.algo = AlgorithmList(ALGORITHMS)
+        lay.addWidget(self.algo)
+
+        lay.addSpacing(8)
+        self.quantum_row = QWidget()
+        qrow = QHBoxLayout(self.quantum_row)
+        qrow.setContentsMargins(0, 0, 0, 0)
+        qrow.addWidget(label("Time quantum", "caption"))
+        qrow.addStretch()
+        self.quantum = SpinField(1, 100, 2)
+        qrow.addWidget(self.quantum)
+        lay.addWidget(self.quantum_row)
+        self.preempt = QCheckBox("Preemptive")
+        lay.addWidget(self.preempt)
+
+        lay.addSpacing(8)
+        lay.addWidget(label("Processes", "sectionTitle"))
+        self.table = make_table(["PID", "Arrival", "Burst", "Priority"],
+                                [Qt.AlignCenter] * 4, editable=True)
+        lay.addWidget(self.table)
+        btns = QHBoxLayout()
+        btns.setSpacing(8)
+        self.add_btn, self.del_btn = button("Add"), button("Remove")
+        self.reset_btn = button("Reset")
+        for b in (self.add_btn, self.del_btn, self.reset_btn):
+            btns.addWidget(b)
+        lay.addLayout(btns)
+
+        lay.addSpacing(8)
+        self.run_btn = button("Run simulation", "primary", 40)
+        lay.addWidget(self.run_btn)
+        return rail
+
+    def _build_stage(self) -> QVBoxLayout:
+        stage = QVBoxLayout()
+        stage.setSpacing(16)
+
+        self.strip = StageStrip()
+        stage.addWidget(self.strip)
+
+        tl, tl_lay = panel()
+        tl_lay.addWidget(label("Schedule", "sectionTitle"))
+        self.timeline = TimelineChart()
+        tl_lay.addWidget(self.timeline)
+        tl_lay.addWidget(label("Solid blocks run on the CPU, dashed lines wait in the queue, "
+                               "rings mark arrival", "caption"))
+        tl_lay.addWidget(divider())
+        self.transport = TransportBar(self.ctrl)
+        tl_lay.addWidget(self.transport)
+        stage.addWidget(tl)
+
+        fig_panel, fig_lay = panel()
+        self.fig = {k: Figure(text) for k, text in (
+            ("avg_waiting", "Average waiting"), ("avg_turnaround", "Average turnaround"),
+            ("avg_response", "Average response"), ("cpu_utilization", "CPU utilization"),
+            ("throughput", "Throughput"))}
+        fig_lay.addWidget(FigureGrid(list(self.fig.values())))
+        stage.addWidget(fig_panel)
+
+        res_panel, res_lay = panel()
+        res_lay.addWidget(label("Per-process results", "sectionTitle"))
+        self.result_table = make_table(
+            ["Process", "Completion", "Turnaround", "Waiting", "Response"],
+            [Qt.AlignLeft] + [Qt.AlignRight] * 4)
+        res_lay.addWidget(self.result_table)
+        stage.addWidget(res_panel)
+        return stage
+
     # ---- algorithm dynamic controls ----
     def _on_algo_changed(self, algo_name: str) -> None:
-        is_rr = (algo_name == "RR")
-        is_priority = (algo_name == "Priority")
-
-        self.quantum_label.setVisible(is_rr)
+        is_rr, is_priority = algo_name == "RR", algo_name == "Priority"
+        self.quantum_row.setVisible(is_rr)
         self.quantum.setVisible(is_rr)
         self.preempt.setVisible(is_priority)
-
         self._reset_simulation()
 
     def _reset_simulation(self) -> None:
         self.result = None
         self.ctrl.reset()
-        self.gantt.set_result(None)
-        self.queue_label.setText("Ready queue: -")
-        self.status_label.setText("Press 'Run simulation' to start.")
-        self.status_label.setStyleSheet(f"color: {colors.TEXT2};")
-        for sc in (self.stat_wait, self.stat_turnaround, self.stat_response, self.stat_util, self.stat_throughput):
-            sc.set_value("-")
+        self.timeline.set_result(None)
+        self.strip.set_step(None)
+        self.transport.set_total(0)
+        for f in self.fig.values():
+            f.set("-")
         self.result_table.setRowCount(0)
+        fit_table(self.result_table)
 
     # ---- table helpers ----
     def _load_sample_rows(self) -> None:
@@ -167,34 +161,30 @@ class CpuSchedulingPage(QWidget):
             self._add_row(*row)
         self._reset_simulation()
 
-    def _add_row(self, pid, arrival, burst, priority):
+    def _add_row(self, pid, arrival, burst, priority) -> None:
         r = self.table.rowCount()
         self.table.insertRow(r)
         for c, v in enumerate((pid, arrival, burst, priority)):
-            item = QTableWidgetItem(str(v))
-            item.setTextAlignment(Qt.AlignCenter)
-            item.setForeground(QBrush(QColor(colors.TEXT)))
-            self.table.setItem(r, c, item)
+            self.table.setItem(r, c, table_item(v, Qt.AlignCenter))
+        fit_table(self.table, MAX_INPUT_ROWS)
 
-    def _add_next_process(self):
-        existing_nums = []
+    def _add_next_process(self) -> None:
+        nums = []
         for r in range(self.table.rowCount()):
             item = self.table.item(r, 0)
             t = item.text().strip() if item else ""
             if t.startswith("P") and t[1:].isdigit():
-                existing_nums.append(int(t[1:]))
-        next_id = max(existing_nums, default=0) + 1
-        self._add_row(f"P{next_id}", 0, 1, 0)
+                nums.append(int(t[1:]))
+        self._add_row(f"P{max(nums, default=0) + 1}", 0, 1, 0)
+        self.table.scrollToBottom()
 
-    def _remove_selected(self):
-        selected_rows = sorted({i.row() for i in self.table.selectedItems()}, reverse=True)
-        if not selected_rows:
-            # If nothing selected, remove the last row if exists
-            if self.table.rowCount() > 0:
-                self.table.removeRow(self.table.rowCount() - 1)
-        else:
-            for r in selected_rows:
-                self.table.removeRow(r)
+    def _remove_selected(self) -> None:
+        rows = sorted({i.row() for i in self.table.selectedItems()}, reverse=True)
+        if not rows and self.table.rowCount() > 0:
+            rows = [self.table.rowCount() - 1]
+        for r in rows:
+            self.table.removeRow(r)
+        fit_table(self.table, MAX_INPUT_ROWS)
         self._reset_simulation()
 
     def _read_processes(self) -> list[Process]:
@@ -205,11 +195,12 @@ class CpuSchedulingPage(QWidget):
             try:
                 procs.append(Process(cells[0], int(cells[1]), int(cells[2]), int(cells[3] or 0)))
             except (ValueError, IndexError):
-                raise ValueError(f"Row {r + 1}: arrival, burst and priority must be whole numbers.")
+                raise ValueError(
+                    f"Row {r + 1}: arrival, burst and priority must be whole numbers")
         return procs
 
     # ---- run / display ----
-    def run(self):
+    def run(self) -> None:
         try:
             procs = self._read_processes()
             t0 = time.perf_counter()
@@ -226,47 +217,38 @@ class CpuSchedulingPage(QWidget):
         get_history().record(
             "CPU Scheduling", res.algorithm,
             {"processes": [asdict(p) for p in procs], "quantum": self.quantum.value(),
-             "preemptive": self.preempt.isChecked()},
-            res.metrics, ms)
+             "preemptive": self.preempt.isChecked()}, res.metrics, ms)
 
-        self.gantt.set_result(res)
+        self.timeline.set_result(res)
+        self.transport.set_total(len(res.steps))
         self.ctrl.load(len(res.steps))
         m = res.metrics
-
-        self.stat_wait.set_value(f"{m['avg_waiting']:.2f}")
-        self.stat_turnaround.set_value(f"{m['avg_turnaround']:.2f}")
-        self.stat_response.set_value(f"{m['avg_response']:.2f}")
-        self.stat_util.set_value(f"{m['cpu_utilization']:.1f}%")
-        self.stat_throughput.set_value(f"{m['throughput']:.3f}/u")
+        self.fig["avg_waiting"].set(f"{m['avg_waiting']:.2f}", "units")
+        self.fig["avg_turnaround"].set(f"{m['avg_turnaround']:.2f}", "units")
+        self.fig["avg_response"].set(f"{m['avg_response']:.2f}", "units")
+        self.fig["cpu_utilization"].set(f"{m['cpu_utilization']:.1f}", "%")
+        self.fig["throughput"].set(f"{m['throughput']:.3f}", "per unit")
 
         self.result_table.setRowCount(len(res.stats))
         for i, s in enumerate(res.stats):
             for c, v in enumerate((s.pid, s.completion, s.turnaround, s.waiting, s.response)):
-                item = QTableWidgetItem(str(v))
-                item.setTextAlignment(Qt.AlignCenter)
-                item.setForeground(QBrush(QColor(colors.TEXT)))
-                self.result_table.setItem(i, c, item)
-
+                align = Qt.AlignLeft if c == 0 else Qt.AlignRight
+                self.result_table.setItem(i, c, table_item(v, align))
+        fit_table(self.result_table)
         self._show_step(0)
 
-    def _show_step(self, i: int):
+    def _show_step(self, i: int) -> None:
         if not self.result or not self.result.steps:
             return
         step = self.result.steps[i]
-        self.gantt.set_step(i)
-        self.queue_label.setText("Ready queue: " + (" → ".join(step.ready_queue) or "(empty)"))
-        run = step.running or "CPU idle"
-        sw = "  (context switch)" if step.context_switch else ""
-        done = ", ".join(step.completed) or "none"
-        self.status_label.setText(f"t = {step.time}   Running: {run}{sw}   Completed: {done}")
-
-        # Highlight running process row in result table
-        running_pid = step.running
+        self.timeline.set_step(i)
+        self.strip.set_step(step)
+        tint = QBrush(QColor(242, 163, 58, 36))
         for r in range(self.result_table.rowCount()):
             item = self.result_table.item(r, 0)
-            is_running = (item is not None and item.text() == running_pid)
-            brush = QBrush(QColor(139, 92, 246, 160)) if is_running else QBrush()
+            running = item is not None and item.text() == step.running
             for c in range(self.result_table.columnCount()):
                 cell = self.result_table.item(r, c)
                 if cell:
-                    cell.setBackground(brush)
+                    cell.setBackground(tint if running else QBrush())
+

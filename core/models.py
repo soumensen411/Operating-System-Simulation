@@ -46,3 +46,69 @@ class CpuResult:
     steps: list[CpuStep]
     stats: list[ProcessStats]
     metrics: dict[str, float] = field(default_factory=dict)
+
+
+# ── Synchronization models ─────────────────────────────────────────
+
+@dataclass(frozen=True)
+class SyncStep:
+    """Immutable snapshot for a synchronization simulation step."""
+    time: int
+    action: str                         # human-readable description of the action
+    active_thread: str | None           # which process/thread is executing
+
+    # Semaphore fields
+    semaphore_value: int | None = None
+    blocked_queue: tuple[str, ...] = ()
+
+    # Producer-consumer fields
+    buffer: tuple[str, ...] = ()
+    buffer_size: int | None = None
+    empty_sem: int | None = None        # semaphore tracking empty slots
+    full_sem: int | None = None         # semaphore tracking full slots
+
+    # Readers-writers fields
+    read_count: int | None = None
+    mutex_locked: bool | None = None
+    rw_mutex_locked: bool | None = None
+    active_readers: tuple[str, ...] = ()
+    active_writers: tuple[str, ...] = ()
+
+    # Peterson's / critical-section fields
+    flag: tuple[bool, ...] = ()
+    turn: int | None = None
+    in_cs: str | None = None            # who is in the critical section
+    waiting: tuple[str, ...] = ()       # who is blocked waiting
+
+
+@dataclass(frozen=True)
+class SyncResult:
+    """Result of a synchronization simulation."""
+    algorithm: str
+    description: str
+    steps: list[SyncStep]
+    metrics: dict[str, object] = field(default_factory=dict)
+
+
+# ── Disk scheduling ──────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class DiskStep:
+    """Snapshot of one head movement in a disk scheduling simulation."""
+    head_pos: int                   # current head position before this move
+    target: int                     # track being served
+    seek: int                       # |head_pos - target|
+    pending: list[int]              # remaining unserved requests
+    served: list[int]               # already served requests (including target)
+
+
+@dataclass(frozen=True)
+class DiskResult:
+    """Complete result of a disk scheduling simulation."""
+    algorithm: str
+    sequence: list[int]             # order of track visits
+    seek_distances: list[int]       # distance for each seek
+    total_seek: int
+    avg_seek: float
+    steps: list[DiskStep]           # for playback animation

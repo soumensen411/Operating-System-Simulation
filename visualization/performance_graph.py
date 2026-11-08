@@ -5,9 +5,11 @@ stepped lines, and semi-transparent area gradients.
 from __future__ import annotations
 
 from typing import Sequence
+
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
+
 from styles import colors
 
 
@@ -49,16 +51,16 @@ class PerformanceGraph(QWidget):
 
         # Theme colors
         if self.mode == "cpu":
-            line_color = QColor("#00B4D8")      # Cyan / Teal
-            grad_top = QColor(0, 180, 216, 70)
-            grad_bot = QColor(0, 180, 216, 8)
+            line_color = QColor(colors.AMBER)
+            grad_top = QColor(242, 163, 58, 60)
+            grad_bot = QColor(242, 163, 58, 6)
         else:
-            line_color = QColor("#818CF8")      # Indigo / Slate Blue
-            grad_top = QColor(129, 140, 248, 70)
-            grad_bot = QColor(129, 140, 248, 8)
+            line_color = QColor(colors.TEXT)
+            grad_top = QColor(236, 235, 232, 50)
+            grad_bot = QColor(236, 235, 232, 5)
 
-        bg_color = QColor("#0B1322") if not self.is_mini else QColor("#0E172A")
-        border_color = QColor("#1E2D4A")
+        bg_color = QColor(colors.PANEL) if not self.is_mini else QColor(colors.BG)
+        border_color = QColor(colors.LINE)
 
         # In full mode, reserve margins for axis text
         if self.is_mini:
