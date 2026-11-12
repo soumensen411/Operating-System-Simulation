@@ -1,23 +1,31 @@
-"""Dashboard: real numbers from the simulation history, plus glassmorphic quick navigation cards."""
+"""Dashboard: quiet graphite surfaces, one amber accent, and the run-time chart as the main moment."""
 from __future__ import annotations
 
 from typing import Callable
 
 import pyqtgraph as pg
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPen
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontMetrics,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPolygonF,
+)
 from PySide6.QtWidgets import (
     QAbstractButton,
     QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
 from services.history_service import get_history
-from styles import colors as C
 from styles import design as T
 from ui.components.page_shell import PageShell
 from ui.components.widgets import (
@@ -33,303 +41,491 @@ from ui.components.widgets import (
 
 DAY_FMT_SKIP = 5     # "2026-11-08" -> "11-08"
 
+# ---------------------------------------------------------------------------
+# Design tokens (one neutral ramp, three text roles, one accent).
+# If you want these shared with the rest of the app, move them into styles/colors.py.
+# ---------------------------------------------------------------------------
+ACCENT = "#F59E0B"        # the only accent: selection, latest run, top item
+SURFACE = "#1B1C1F"       # card surface
+SURFACE_HOVER = "#222327"  # one step up
+BORDER = "#292B2F"        # hairline
+BORDER_HOVER = "#42454B"
+TRACK = "#2A2C31"         # empty part of a thin bar
+BAR = "#5C6068"           # neutral data ink
+TEXT = "#ECEDEF"          # primary
+TEXT_2 = "#B0B4BB"        # secondary
+TEXT_3 = "#8A8E96"        # muted (5:1 on SURFACE)
+OK = "#5FB38A"            # toned-down "ready" status
+
+
+def _mono(size: int) -> QFont:
+    """Monospace font for ids, counts and axis labels (tabular figures)."""
+    f = QFont()
+    f.setFamilies(["JetBrains Mono", "Cascadia Mono", "Consolas", "Menlo", "Courier New"])
+    f.setStyleHint(QFont.Monospace)
+    f.setPointSize(size)
+    return f
+
+
+def _mix(a: str, b: str, t: float) -> QColor:
+    """Blend two hex colors; t=0 gives a, t=1 gives b."""
+    ca, cb = QColor(a), QColor(b)
+    return QColor(
+        round(ca.red() + (cb.red() - ca.red()) * t),
+        round(ca.green() + (cb.green() - ca.green()) * t),
+        round(ca.blue() + (cb.blue() - ca.blue()) * t),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Module metadata. No per-module colors: the chrome stays neutral.
+# ---------------------------------------------------------------------------
 MODULE_META: dict[str, dict[str, str]] = {
     "Task Manager": {
-        "icon": "▦",
-        "tag": "SYSTEM TELEMETRY",
-        "desc": "Real-time process monitor, CPU & RAM telemetry, and thread inspect.",
-        "color": "#00E5A3",
+        "icon": "activity",
+        "desc": "Live processes, CPU and memory use, and a thread inspector",
     },
     "CPU Scheduling": {
-        "icon": "⚡",
-        "tag": "CPU CORE",
-        "desc": "Simulate FCFS, SJF, SRTF, Round Robin & Priority with interactive Gantt chart.",
-        "color": "#38BDF8",
+        "icon": "chip",
+        "desc": "FCFS, SJF, SRTF, Round Robin and Priority with a Gantt timeline",
     },
     "Banker's Algorithm": {
-        "icon": "🔒",
-        "tag": "DEADLOCK & RAG",
-        "desc": "Deadlock avoidance, Resource Allocation Graph cycle detection & live matrix walkthrough.",
-        "color": "#A78BFA",
+        "icon": "lock",
+        "desc": "Deadlock avoidance, resource allocation graphs and cycle detection",
     },
     "Memory Management": {
-        "icon": "🧠",
-        "tag": "VIRTUAL MEMORY",
-        "desc": "Paging simulation with FIFO, LRU, Optimal page replacement & frame hit/miss analytics.",
-        "color": "#F472B6",
+        "icon": "memory",
+        "desc": "Paging with FIFO, LRU and Optimal replacement, plus hit and miss counts",
     },
     "Disk Scheduling": {
-        "icon": "💿",
-        "tag": "STORAGE I/O",
-        "desc": "Simulate FCFS, SSTF, SCAN, C-SCAN, LOOK cylinder traversal and track seek graphs.",
-        "color": "#FBBF24",
+        "icon": "disk",
+        "desc": "FCFS, SSTF, SCAN, C-SCAN and LOOK head movement with seek graphs",
     },
     "Process Synchronization": {
-        "icon": "🔄",
-        "tag": "CONCURRENCY",
-        "desc": "Classic concurrency models: Producer-Consumer, Readers-Writers & Dining Philosophers.",
-        "color": "#34D399",
+        "icon": "sync",
+        "desc": "Producer-Consumer, Readers-Writers and Dining Philosophers",
     },
     "Algorithm Comparison": {
-        "icon": "📊",
-        "tag": "BENCHMARK",
-        "desc": "Comparative side-by-side performance benchmarking across scheduling algorithms.",
-        "color": "#818CF8",
+        "icon": "bars",
+        "desc": "Side-by-side benchmarks across the scheduling algorithms",
     },
+}
+DEFAULT_META = {"icon": "dot", "desc": "Interactive operating system simulation"}
+
+
+# ---------------------------------------------------------------------------
+# Line icons: one set, 16px box, 1.5 stroke, drawn with QPainter (no emoji fonts).
+# ---------------------------------------------------------------------------
+def _pts(*xy: float) -> QPolygonF:
+    return QPolygonF([QPointF(xy[i], xy[i + 1]) for i in range(0, len(xy), 2)])
+
+
+def _icon_activity(p: QPainter) -> None:
+    p.drawPolyline(_pts(1, 8, 4, 8, 6.5, 3, 9.5, 13, 12, 8, 15, 8))
+
+
+def _icon_chip(p: QPainter) -> None:
+    p.drawRoundedRect(QRectF(4, 4, 8, 8), 1.5, 1.5)
+    for v in (6.5, 9.5):
+        p.drawLine(QPointF(v, 1.5), QPointF(v, 4))
+        p.drawLine(QPointF(v, 12), QPointF(v, 14.5))
+        p.drawLine(QPointF(1.5, v), QPointF(4, v))
+        p.drawLine(QPointF(12, v), QPointF(14.5, v))
+
+
+def _icon_lock(p: QPainter) -> None:
+    p.drawRoundedRect(QRectF(3, 7, 10, 7), 1.5, 1.5)
+    path = QPainterPath()
+    path.moveTo(5.5, 7)
+    path.lineTo(5.5, 5.5)
+    path.cubicTo(5.5, 1.5, 10.5, 1.5, 10.5, 5.5)
+    path.lineTo(10.5, 7)
+    p.drawPath(path)
+
+
+def _icon_memory(p: QPainter) -> None:
+    for x, y in ((2, 2), (9, 2), (2, 9), (9, 9)):
+        p.drawRoundedRect(QRectF(x, y, 5, 5), 1, 1)
+
+
+def _icon_disk(p: QPainter) -> None:
+    p.drawEllipse(QRectF(2, 2, 12, 12))
+    p.drawEllipse(QRectF(6, 6, 4, 4))
+
+
+def _icon_sync(p: QPainter) -> None:
+    p.drawLine(QPointF(2, 5), QPointF(13, 5))
+    p.drawPolyline(_pts(10, 2.5, 13, 5, 10, 7.5))
+    p.drawLine(QPointF(14, 11), QPointF(3, 11))
+    p.drawPolyline(_pts(6, 8.5, 3, 11, 6, 13.5))
+
+
+def _icon_bars(p: QPainter) -> None:
+    p.drawLine(QPointF(3, 13), QPointF(3, 9))
+    p.drawLine(QPointF(8, 13), QPointF(8, 3))
+    p.drawLine(QPointF(13, 13), QPointF(13, 6))
+
+
+def _icon_dot(p: QPainter) -> None:
+    p.drawEllipse(QRectF(5, 5, 6, 6))
+
+
+_ICONS: dict[str, Callable[[QPainter], None]] = {
+    "activity": _icon_activity, "chip": _icon_chip, "lock": _icon_lock,
+    "memory": _icon_memory, "disk": _icon_disk, "sync": _icon_sync,
+    "bars": _icon_bars, "dot": _icon_dot,
 }
 
 
-class GlassNavCard(QAbstractButton):
-    """An ultra-slick glassmorphic quick navigation card with specular highlights and neon glow."""
+def _draw_icon(p: QPainter, name: str, x: float, y: float, color: QColor) -> None:
+    p.save()
+    p.translate(x, y)
+    pen = QPen(color, 1.5)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.NoBrush)
+    _ICONS.get(name, _icon_dot)(p)
+    p.restore()
 
-    def __init__(self, title: str, meta: str = "", parent=None):
+
+# ---------------------------------------------------------------------------
+# Module card
+# ---------------------------------------------------------------------------
+class ModuleCard(QAbstractButton):
+    """Navigation card: icon, title, description, and a footer with a process id and run status.
+
+    Hover is a surface step plus a brighter hairline, faded in over 120 ms.
+    The footer id (P1, P2, ...) is the one signature detail: modules listed like a process table.
+    """
+
+    PAD = 20
+
+    def __init__(self, title: str, meta: str = "", parent=None, index: int = 0):
         super().__init__(parent)
         self.setText(title)
+        self.setAccessibleName(title)
         self._meta = meta
-        self.setFixedHeight(115)
+        self._index = index
+        self._info = MODULE_META.get(title, DEFAULT_META)
+        self._t = 0.0                 # hover progress 0..1
+        self._kb_focus = False        # focus ring only for keyboard focus
+        # Height follows the font, so two description lines never clip (rounded to the 4px grid).
+        self._desc_h = QFontMetrics(T.ui_font(11)).lineSpacing() * 2
+        content = self.PAD + 20 + 8 + self._desc_h + 12 + 16 + self.PAD
+        self.setFixedHeight(-(-content // 4) * 4)
         self.setMinimumWidth(280)
         self.setCursor(Qt.PointingHandCursor)
-        self._info = MODULE_META.get(title, {
-            "icon": "❖",
-            "tag": "SIMULATION",
-            "desc": "Interactive operating system simulation and analysis module.",
-            "color": C.NEON,
-        })
+        self.setFocusPolicy(Qt.StrongFocus)
 
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(120)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._anim.valueChanged.connect(self._on_anim)
+
+    # -- state -------------------------------------------------------------
     def set_meta(self, meta: str) -> None:
         self._meta = meta
         self.update()
 
+    def _on_anim(self, value) -> None:
+        self._t = float(value)
+        self.update()
+
+    def _animate_to(self, target: float) -> None:
+        self._anim.stop()
+        self._anim.setStartValue(self._t)
+        self._anim.setEndValue(target)
+        self._anim.start()
+
+    def enterEvent(self, event):
+        self._animate_to(1.0)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        if not self._kb_focus:
+            self._animate_to(0.0)
+        super().leaveEvent(event)
+
+    def focusInEvent(self, event):
+        self._kb_focus = event.reason() in (Qt.TabFocusReason, Qt.BacktabFocusReason,
+                                            Qt.ShortcutFocusReason)
+        if self._kb_focus:
+            self._animate_to(1.0)
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event):
+        self._kb_focus = False
+        if not self.underMouse():
+            self._animate_to(0.0)
+        self.update()
+        super().focusOutEvent(event)
+
+    # -- painting ----------------------------------------------------------
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.TextAntialiasing)
+        w, h, pad, t = self.width(), self.height(), self.PAD, self._t
 
+        # Surface and hairline. Radius 12 for a card.
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        is_hovered = self.underMouse() or self.hasFocus()
-        color_hex = self._info["color"]
-        accent_color = QColor(color_hex)
+        p.setBrush(_mix(SURFACE, SURFACE_HOVER, t))
+        p.setPen(QPen(_mix(BORDER, BORDER_HOVER, t), 1))
+        p.drawRoundedRect(rect, 12, 12)
 
-        # 1. Dark frosted glass background with subtle gradient
-        bg_grad = QLinearGradient(0, 0, 0, self.height())
-        if is_hovered:
-            bg_grad.setColorAt(0, QColor(22, 38, 41, 235))
-            bg_grad.setColorAt(1, QColor(13, 23, 25, 245))
-        else:
-            bg_grad.setColorAt(0, QColor(18, 30, 32, 215))
-            bg_grad.setColorAt(1, QColor(10, 17, 19, 230))
+        if self._kb_focus:
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QColor(ACCENT), 1.5))
+            p.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 11, 11)
 
-        p.setBrush(QBrush(bg_grad))
+        # Row 1: icon + title, arrow appears on hover (fixed position, text never changes).
+        _draw_icon(p, self._info["icon"], pad, pad + 2, _mix(TEXT_3, TEXT_2, t))
+        p.setFont(T.ui_font(13, medium=True))
+        p.setPen(QColor(TEXT))
+        p.drawText(QRectF(pad + 26, pad, w - 2 * pad - 26 - 24, 20),
+                   Qt.AlignLeft | Qt.AlignVCenter, self.text())
 
-        # 2. Glass border with neon glow on hover
-        if is_hovered:
-            p.setPen(QPen(accent_color, 1.5))
-        else:
-            p.setPen(QPen(QColor(255, 255, 255, 28), 1))
-        p.drawRoundedRect(rect, 14, 14)
+        p.save()
+        p.setOpacity(t)
+        arrow = QPen(QColor(TEXT_2), 1.5)
+        arrow.setCapStyle(Qt.RoundCap)
+        arrow.setJoinStyle(Qt.RoundJoin)
+        p.setPen(arrow)
+        ax, ay = w - pad - 14, pad + 10
+        p.drawLine(QPointF(ax, ay), QPointF(ax + 12, ay))
+        p.drawPolyline(_pts(ax + 8, ay - 4, ax + 12, ay, ax + 8, ay + 4))
+        p.restore()
 
-        # 3. Specular top rim highlight (from GLASSERMORTISIN inspiration)
-        top_shine = QLinearGradient(rect.left(), rect.top(), rect.right(), rect.top())
-        top_shine.setColorAt(0, QColor(255, 255, 255, 10))
-        top_shine.setColorAt(0.3, QColor(255, 255, 255, 80 if is_hovered else 50))
-        top_shine.setColorAt(0.7, QColor(255, 255, 255, 80 if is_hovered else 50))
-        top_shine.setColorAt(1, QColor(255, 255, 255, 10))
-        p.setPen(QPen(QBrush(top_shine), 1))
-        p.drawLine(QPointF(rect.left() + 14, rect.top() + 1),
-                   QPointF(rect.right() - 14, rect.top() + 1))
-
-        # 4. Icon glass badge (square with rounded corners)
-        icon_rect = QRectF(14, 14, 38, 38)
-        icon_bg = QColor(accent_color)
-        icon_bg.setAlpha(35 if is_hovered else 22)
-        p.setBrush(QBrush(icon_bg))
-        icon_border = QColor(accent_color)
-        icon_border.setAlpha(120 if is_hovered else 65)
-        p.setPen(QPen(icon_border, 1))
-        p.drawRoundedRect(icon_rect, 10, 10)
-
-        p.setPen(QPen(accent_color if is_hovered else QColor(240, 248, 246)))
-        p.setFont(T.ui_font(16, bold=True))
-        p.drawText(icon_rect, Qt.AlignCenter, self._info["icon"])
-
-        # 5. Category tag
-        p.setFont(T.ui_font(10, bold=True))
-        p.setPen(QPen(accent_color))
-        p.drawText(QRectF(60, 14, 160, 14), Qt.AlignLeft | Qt.AlignVCenter, self._info["tag"])
-
-        # 6. Title
-        p.setFont(T.ui_font(14, bold=True))
-        p.setPen(QPen(QColor(255, 255, 255)))
-        p.drawText(QRectF(60, 30, self.width() - 180, 22), Qt.AlignLeft | Qt.AlignVCenter, self.text())
-
-        # 7. Status Pill on Top Right
-        if self._meta:
-            meta_text = self._meta
-            meta_w = max(70, len(meta_text) * 7 + 16)
-            pill_rect = QRectF(self.width() - meta_w - 14, 14, meta_w, 22)
-            pill_bg = QColor(0, 229, 163, 30 if is_hovered else 18)
-            p.setBrush(QBrush(pill_bg))
-            pill_border = QColor(0, 229, 163, 110 if is_hovered else 60)
-            p.setPen(QPen(pill_border, 1))
-            p.drawRoundedRect(pill_rect, 11, 11)
-
-            p.setFont(T.ui_font(10, medium=True))
-            p.setPen(QPen(QColor(C.NEON)))
-            p.drawText(pill_rect, Qt.AlignCenter, meta_text)
-
-        # 8. Description text (2 lines)
+        # Row 2: description, up to two lines.
         p.setFont(T.ui_font(11))
-        p.setPen(QPen(QColor(C.TEXT2)))
-        desc_rect = QRectF(60, 56, self.width() - 76, 36)
-        p.drawText(desc_rect, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, self._info["desc"])
+        p.setPen(QColor(TEXT_2))
+        p.drawText(QRectF(pad, pad + 28, w - 2 * pad, self._desc_h),
+                   Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, self._info["desc"])
 
-        # 9. Bottom subtle launch link with arrow
-        p.setFont(T.ui_font(11, medium=True))
-        arrow_color = accent_color if is_hovered else QColor(C.TEXT3)
-        p.setPen(QPen(arrow_color))
-        link_text = "Launch Simulation  →" if is_hovered else "Open Module  →"
-        p.drawText(QRectF(self.width() - 150, self.height() - 24, 136, 16),
-                   Qt.AlignRight | Qt.AlignVCenter, link_text)
+        # Footer: process id on the left, status on the right.
+        fy = h - pad - 16
+        mono = _mono(10)
+        p.setFont(mono)
+        p.setPen(QColor(TEXT_3))
+        if self._index:
+            p.drawText(QRectF(pad, fy, 48, 16), Qt.AlignLeft | Qt.AlignVCenter, f"P{self._index}")
+
+        if self._meta:
+            tw = QFontMetrics(mono).horizontalAdvance(self._meta)
+            p.drawText(QRectF(w - pad - tw, fy, tw, 16), Qt.AlignRight | Qt.AlignVCenter, self._meta)
+            ready = self._meta.lower() != "in progress"
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(OK if ready else BAR))
+            p.drawEllipse(QRectF(w - pad - tw - 14, fy + 5, 6, 6))
 
 
-# Backwards compatibility alias
-_ModuleRow = GlassNavCard
+# Backwards-compatible aliases for older imports
+GlassNavCard = ModuleCard
+_ModuleRow = ModuleCard
 
 
-def _plot() -> pg.PlotWidget:
+# ---------------------------------------------------------------------------
+# Charts
+# ---------------------------------------------------------------------------
+def _plot(min_height: int) -> pg.PlotWidget:
     w = pg.PlotWidget()
-    w.setBackground(QColor("#0B1315"))
-    w.setMinimumHeight(180)
-    w.showGrid(y=True, alpha=0.15)
+    w.setBackground(None)                 # transparent: the panel surface shows through
+    w.viewport().setAutoFillBackground(False)
+    w.setStyleSheet("background: transparent;")
+    w.setFrameShape(QFrame.NoFrame)
+    w.setMinimumHeight(min_height)
+    w.showGrid(y=True, alpha=0.08)
     w.setMouseEnabled(False, False)
     w.hideButtons()
     w.setMenuEnabled(False)
     for ax in ("left", "bottom"):
         axis = w.getAxis(ax)
-        axis.setTextPen(C.TEXT3)
-        axis.setPen(QColor(C.LINE))
-        axis.setStyle(tickFont=QFont("Segoe UI", 8))
+        axis.setTextPen(QColor(TEXT_3))
+        axis.setPen(QColor(BORDER))
+        axis.setStyle(tickFont=_mono(9))
     return w
 
 
-class HeroBanner(QFrame):
-    """Frosted glass hero banner featuring status chips and studio tagline."""
+class RankedList(QWidget):
+    """Algorithm usage as a ranked list with thin bars. The leader gets the accent."""
+
+    ROW = 32
+    MAX_ROWS = 6
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setObjectName("panel")
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(20, 18, 20, 18)
-        lay.setSpacing(16)
+        self._items: list[tuple[str, int]] = []
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setFixedHeight(self.ROW)
 
-        left = QVBoxLayout()
-        left.setSpacing(4)
-        t_row = QHBoxLayout()
-        t_row.setSpacing(10)
-        title = QLabel("Operating System Simulation Studio")
-        title.setFont(T.ui_font(18, bold=True))
-        title.setStyleSheet("color: #FFFFFF;")
-        t_row.addWidget(title)
+    def set_data(self, items: list[tuple[str, int]]) -> None:
+        self._items = list(items)[: self.MAX_ROWS]
+        self.setFixedHeight(max(1, len(self._items)) * self.ROW)
+        self.update()
 
-        chip = QLabel("● SYSTEM ENGINE ONLINE")
-        chip.setFont(T.ui_font(10, bold=True))
-        chip.setStyleSheet(f"""
-            background: rgba(0, 229, 163, 0.14);
-            color: {C.NEON};
-            border: 1px solid rgba(0, 229, 163, 0.4);
-            border-radius: 10px;
-            padding: 3px 10px;
+    def paintEvent(self, _):
+        if not self._items:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.TextAntialiasing)
+        w = self.width()
+        top = max(c for _, c in self._items) or 1
+        name_font, count_font = T.ui_font(11), _mono(10)
+        fm = QFontMetrics(name_font)
+        count_w = 40
+        for i, (name, count) in enumerate(self._items):
+            y = i * self.ROW
+            p.setFont(name_font)
+            p.setPen(QColor(TEXT_2))
+            p.drawText(QRectF(0, y, w - count_w - 8, 16), Qt.AlignLeft | Qt.AlignVCenter,
+                       fm.elidedText(name, Qt.ElideRight, w - count_w - 8))
+            p.setFont(count_font)
+            p.setPen(QColor(TEXT_3))
+            p.drawText(QRectF(w - count_w, y, count_w, 16), Qt.AlignRight | Qt.AlignVCenter, str(count))
+
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(TRACK))
+            p.drawRoundedRect(QRectF(0, y + 20, w, 4), 2, 2)
+            p.setBrush(QColor(ACCENT if i == 0 else BAR))
+            p.drawRoundedRect(QRectF(0, y + 20, max(4.0, w * count / top), 4), 2, 2)
+
+
+# ---------------------------------------------------------------------------
+# Small layout helpers
+# ---------------------------------------------------------------------------
+def _section_head(title: str, meta: str = "") -> QHBoxLayout:
+    row = QHBoxLayout()
+    row.setSpacing(12)
+    row.addWidget(label(title, "sectionTitle"))
+    row.addStretch()
+    if meta:
+        m = QLabel(meta)
+        m.setFont(_mono(10))
+        m.setStyleSheet(f"color: {TEXT_3};")
+        row.addWidget(m)
+    return row
+
+
+def _chart_box(caption: str, body: QWidget) -> QWidget:
+    box = QWidget()
+    bl = QVBoxLayout(box)
+    bl.setContentsMargins(0, 0, 0, 0)
+    bl.setSpacing(8)
+    bl.addWidget(label(caption, "caption"))
+    bl.addWidget(body)
+    return box
+
+
+class HeroBanner(QFrame):
+    """Plain context header: product name and what it does. No status claims, no gradient."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("heroBanner")
+        self.setStyleSheet(f"""
+            #heroBanner {{
+                background: {SURFACE};
+                border: 1px solid {BORDER};
+                border-radius: 16px;
+            }}
         """)
-        t_row.addWidget(chip)
-        t_row.addStretch()
+        # lay = QVBoxLayout(self)
+        # lay.setContentsMargins(24, 20, 24, 20)
+        # lay.setSpacing(4)
 
-        sub = QLabel("Interactive telemetry, CPU scheduling, deadlock avoidance, and memory simulation engine.")
-        sub.setFont(T.ui_font(12))
-        sub.setStyleSheet(f"color: {C.TEXT2};")
+        # # title = QLabel("Operating System Simulation Studio")
+        # title.setFont(T.ui_font(18, medium=True))
+        # title.setStyleSheet(f"color: {TEXT};")
 
-        left.addLayout(t_row)
-        left.addWidget(sub)
-        lay.addLayout(left)
-        lay.addStretch()
+        # sub = QLabel("Run scheduling, deadlock, paging and disk simulations, then compare the results")
+        # sub.setFont(T.ui_font(11))
+        # sub.setStyleSheet(f"color: {TEXT_2};")
+
+        # lay.addWidget(title)
+        # lay.addWidget(sub)
 
 
+# ---------------------------------------------------------------------------
+# Page
+# ---------------------------------------------------------------------------
 class DashboardPage(PageShell):
     def __init__(self, nav_items: list[tuple[str, Callable[[], None]]],
                  ready: set[str] | None = None, parent=None):
         super().__init__("dashboard", "System Dashboard",
-                         "Real-time overview of simulation runs, telemetry, and quick launch modules",
+                         "Simulation runs, run times and quick launch for every module",
                          parent=parent)
         self._ready = set(ready) if ready is not None else {t for t, _ in nav_items}
         self._total_modules = len(nav_items)
 
-        # 1. Hero glass banner
+        # 1. Header
         self.content.addWidget(HeroBanner())
 
-        # 2. Key Metrics Row
-        figs, fl = panel(margins=16, spacing=12)
+        # 2. Key metrics
+        figs, fl = panel(margins=20, spacing=16)
         self.fig = {k: Figure(t) for k, t in (
-            ("total", "Total Simulations"),
-            ("avg", "Avg Execution Time"),
-            ("top", "Top Algorithm"),
-            ("modules", "Modules Operational"),
+            ("total", "Total simulations"),
+            ("avg", "Avg run time"),
+            ("top", "Most used algorithm"),
+            ("modules", "Modules ready"),
         )}
         fl.addWidget(FigureGrid(list(self.fig.values())))
         self.content.addWidget(figs)
 
-        # 3. Quick Navigation Cards Grid
-        nav_panel, nl = panel(margins=18, spacing=14)
-        n_head = QHBoxLayout()
-        n_head.setSpacing(8)
-        n_head.addWidget(label("Quick Launch Modules", "sectionTitle"))
-        n_tag = QLabel(f"{len(nav_items)} Available")
-        n_tag.setStyleSheet(f"color: {C.TEXT3}; font-size: 11px;")
-        n_head.addWidget(n_tag)
-        n_head.addStretch()
-        nl.addLayout(n_head)
+        # 3. Module cards
+        nav_panel, nl = panel(margins=20, spacing=16)
+        nl.addLayout(_section_head("Modules", f"{len(nav_items)} total"))
 
-        self._rows: dict[str, GlassNavCard] = {}
+        self._rows: dict[str, ModuleCard] = {}
         cards = []
-        for title, go in nav_items:
-            card = GlassNavCard(title, "")
-            # QAbstractButton.clicked emits bool (checked state) as first arg —
-            # wrap with a lambda that swallows it so `go()` is called cleanly.
+        for i, (title, go) in enumerate(nav_items, start=1):
+            card = ModuleCard(title, "", index=i)
+            # QAbstractButton.clicked emits bool (checked state) as first arg,
+            # so wrap with a lambda that swallows it and calls go() cleanly.
             card.clicked.connect(lambda _checked=False, f=go: f())
             self._rows[title] = card
             cards.append(card)
 
-        nl.addWidget(ResponsiveGrid(cards, min_item_width=320, spacing=14))
+        nl.addWidget(ResponsiveGrid(cards, min_item_width=320, spacing=16))
         self.content.addWidget(nav_panel)
 
-        # 4. Recent Runs Table
-        recent, rl = panel(margins=18, spacing=12)
-        rl.addWidget(label("Recent Simulation Runs", "sectionTitle"))
-        self.table = make_table(["When", "Module", "Algorithm", "Run Time"],
+        # 4. Recent runs
+        recent, rl = panel(margins=20, spacing=16)
+        rl.addLayout(_section_head("Recent runs"))
+        self.table = make_table(["When", "Module", "Algorithm", "Run time"],
                                 [Qt.AlignLeft, Qt.AlignLeft, Qt.AlignLeft, Qt.AlignRight])
         modes = (QHeaderView.ResizeToContents, QHeaderView.Stretch,
                  QHeaderView.ResizeToContents, QHeaderView.ResizeToContents)
         for c, mode in enumerate(modes):
             self.table.horizontalHeader().setSectionResizeMode(c, mode)
-        self.empty = label("No simulations recorded yet. Launch an algorithm from the modules above.", "caption")
+        self.empty = label("No runs yet. Open a module above to run a simulation", "caption")
         rl.addWidget(self.empty)
         rl.addWidget(self.table)
         self.content.addWidget(recent)
 
-        # 5. Activity Analytics Charts
-        self.charts_panel, cl = panel(margins=18, spacing=12)
-        cl.addWidget(label("Activity & Performance Telemetry", "sectionTitle"))
-        self.p_usage, self.p_daily, self.p_perf = _plot(), _plot(), _plot()
-        boxes = []
-        for caption, plot in (("Algorithm Usage Frequency", self.p_usage),
-                              ("Simulations Per Day", self.p_daily),
-                              ("Execution Time in ms (Recent Runs)", self.p_perf)):
-            box = QWidget()
-            bl = QVBoxLayout(box)
-            bl.setContentsMargins(0, 0, 0, 0)
-            bl.setSpacing(6)
-            bl.addWidget(label(caption, "caption"))
-            bl.addWidget(plot)
-            boxes.append(box)
-        cl.addWidget(ResponsiveGrid(boxes, min_item_width=260, spacing=14))
+        # 5. Activity: one main chart, plus smaller views of a different kind
+        self.charts_panel, cl = panel(margins=20, spacing=16)
+        cl.addLayout(_section_head("Activity"))
+
+        self.p_perf = _plot(min_height=280)
+        self.p_daily = _plot(min_height=120)
+        self.usage_list = RankedList()
+
+        side = QWidget()
+        sl = QVBoxLayout(side)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.setSpacing(20)
+        sl.addWidget(_chart_box("Algorithm usage", self.usage_list))
+        sl.addWidget(_chart_box("Simulations per day", self.p_daily))
+        sl.addStretch()
+
+        body = QHBoxLayout()
+        body.setSpacing(24)
+        body.addWidget(_chart_box("Run time per simulation, in ms (dashed line is the average)",
+                                  self.p_perf), 5)
+        body.addWidget(side, 3)
+        cl.addLayout(body)
         self.content.addWidget(self.charts_panel)
         self.content.addStretch()
 
@@ -342,8 +538,8 @@ class DashboardPage(PageShell):
         plot.clear()
         if not values:
             return
-        brushes = [C.NEON if i == highlight else C.BLOCK for i in range(len(values))]
-        plot.addItem(pg.BarGraphItem(x=list(range(len(values))), height=values, width=0.6,
+        brushes = [ACCENT if i == highlight else BAR for i in range(len(values))]
+        plot.addItem(pg.BarGraphItem(x=list(range(len(values))), height=values, width=0.5,
                                      brushes=brushes, pens=[pg.mkPen(None)] * len(values)))
         plot.getAxis("bottom").setTicks([list(enumerate(labels))])
         plot.setXRange(-0.7, max(len(values), 4) - 0.3)
@@ -365,19 +561,23 @@ class DashboardPage(PageShell):
                 n = counts[title]
                 row.set_meta(f"{n} run{'s' if n != 1 else ''}")
             else:
-                row.set_meta("Ready ✓" if title in self._ready else "In Progress")
+                row.set_meta("Ready" if title in self._ready else "In progress")
 
-        self._bars(self.p_usage, [a for a, _ in usage], [c for _, c in usage], 0)
+        self.usage_list.set_data(usage)
         daily = h.daily_counts()
         self._bars(self.p_daily, [d[DAY_FMT_SKIP:] for d, _ in daily], [c for _, c in daily],
                    len(daily) - 1)
+
         self.p_perf.clear()
         times = h.exec_times()
         if times:
             xs = list(range(1, len(times) + 1))
-            self.p_perf.plot(xs, times, pen=pg.mkPen("#38BDF8", width=2))
+            mean = sum(times) / len(times)
+            self.p_perf.addItem(pg.InfiniteLine(
+                pos=mean, angle=0, pen=pg.mkPen(TEXT_3, width=1, style=Qt.DashLine)))
+            self.p_perf.plot(xs, times, pen=pg.mkPen(ACCENT, width=2))
             self.p_perf.plot(xs[-1:], times[-1:], pen=None, symbol="o", symbolSize=8,
-                             symbolBrush=C.NEON, symbolPen=pg.mkPen(None))
+                             symbolBrush=ACCENT, symbolPen=pg.mkPen(SURFACE, width=2))
 
         rows = h.recent()
         self.table.setRowCount(len(rows))

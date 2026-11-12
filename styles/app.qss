@@ -1,33 +1,33 @@
 /* ==========================================================================
-   Obsidian Glass + Neon Emerald (Glassmorphism) Stylesheet
-   Inspired by GLASSERMORTISIN & Neon Glass UI designs
+   Solid Dark Black (#101010) + Solid #1B1B1B Panels + #F2A437 Accents
+   Clean, modern, solid dark UI without pseudo-glass artifacts
    ========================================================================== */
 
 /* --- Page Canvas & Panels --- */
 #cpuSchedulingPage, #cpuContent, #dashboard, #task_manager, #bankers, #memory, #disk, #sync, #compare {
-    background-color: #080E10;
+    background-color: #101010;
 }
 
-/* --- Fluent Navigation Interface (Glassmorphic Sidebar) --- */
+/* --- Fluent Navigation Interface (Solid Dark Sidebar) --- */
 NavigationInterface, NavigationPanel {
-    background-color: #0A1214;
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: #141414;
+    border-right: 1px solid #222222;
 }
 
 NavigationToolButton {
     background-color: transparent;
     border-radius: 8px;
-    color: #9BB4B0;
+    color: #A8A8A8;
 }
 
 NavigationToolButton:hover {
-    background-color: rgba(0, 229, 163, 0.12);
+    background-color: #1F1F1F;
     color: #FFFFFF;
 }
 
 NavigationToolButton:checked {
-    background-color: rgba(0, 229, 163, 0.18);
-    color: #00E5A3;
+    background-color: #242424;
+    color: #F2A437;
 }
 
 QScrollArea {
@@ -36,45 +36,43 @@ QScrollArea {
 }
 
 QLabel {
-    color: #F2F7F6;
+    color: #F4F4F4;
     background: transparent;
 }
 
-/* --- CardWidget / Frosted Glass Panels --- */
+/* --- CardWidget / Solid #1B1B1B Panels --- */
 CardWidget, #panel {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(19, 31, 33, 0.85), stop:1 rgba(11, 18, 20, 0.92));
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    border-top: 1px solid rgba(255, 255, 255, 0.24);
-    border-radius: 14px;
+    background-color: #1B1B1B;
+    border: 1px solid #282828;
+    border-radius: 12px;
 }
 
 CardWidget:hover {
-    border: 1px solid rgba(0, 229, 163, 0.45);
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(22, 38, 41, 0.90), stop:1 rgba(13, 22, 24, 0.95));
+    border: 1px solid #383838;
+    background-color: #202020;
 }
 
 #divider {
-    background: rgba(255, 255, 255, 0.08);
+    background: #282828;
 }
 
-/* --- Primary Buttons (Neon Emerald Gloss) --- */
+/* --- Primary Buttons --- */
 PrimaryPushButton, QPushButton#primary {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #24F8B7, stop:1 #00E5A3);
-    color: #031711;
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    border-radius: 10px;
+    background-color: #F2A437;
+    color: #1A1204;
+    border: none;
+    border-radius: 8px;
     font-size: 13px;
     font-weight: 600;
     padding: 7px 18px;
 }
 
 PrimaryPushButton:hover, QPushButton#primary:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #57FCD0, stop:1 #24F8B7);
-    border: 1px solid #A3FFE8;
+    background-color: #F6B858;
 }
 
 PrimaryPushButton:pressed, QPushButton#primary:pressed {
-    background: #00BD86;
+    background-color: #DD8F26;
 }
 
 PrimaryPushButton:focus, QPushButton#primary:focus {
@@ -83,64 +81,62 @@ PrimaryPushButton:focus, QPushButton#primary:focus {
 
 /* --- Quiet / Ghost Buttons --- */
 PushButton, QPushButton#quiet {
-    background-color: rgba(255, 255, 255, 0.04);
-    color: #9BB4B0;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 10px;
+    background-color: transparent;
+    color: #A8A8A8;
+    border: 1px solid #282828;
+    border-radius: 8px;
     font-size: 12px;
     font-weight: 500;
     padding: 6px 14px;
 }
 
 PushButton:hover, QPushButton#quiet:hover {
-    background-color: rgba(0, 229, 163, 0.12);
-    border: 1px solid #00E5A3;
+    background-color: #242424;
+    border-color: #383838;
     color: #FFFFFF;
 }
 
 PushButton:focus, QPushButton#quiet:focus {
-    border-color: #00E5A3;
+    border-color: #F2A437;
 }
 
 /* --- Tool Buttons / Transport --- */
 QToolButton#tbtn {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 10px;
+    background: transparent;
+    border: 1px solid #282828;
+    border-radius: 8px;
 }
 
 QToolButton#tbtn:hover {
-    background: rgba(0, 229, 163, 0.12);
-    border: 1px solid #00E5A3;
+    background-color: #242424;
+    border-color: #383838;
 }
 
 QToolButton#tbtn:focus {
-    border-color: #00E5A3;
+    border-color: #F2A437;
 }
 
 QToolButton#tbtn:disabled {
-    border-color: rgba(255, 255, 255, 0.06);
+    border-color: #202020;
 }
 
-/* Neon Emerald Play Button */
+/* Golden Play Button (#F2A437) */
 QToolButton#play {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #24F8B7, stop:1 #00BD86);
-    border: 1px solid #73FFDC;
-    border-radius: 10px;
+    background-color: #F2A437;
+    border: none;
+    border-radius: 8px;
 }
 
 QToolButton#play:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #57FCD0, stop:1 #24F8B7);
-    border: 1px solid #B8FFEE;
+    background-color: #F6B858;
 }
 
 QToolButton#play:pressed {
-    background: #00966B;
+    background-color: #DD8F26;
 }
 
 QToolButton#play:disabled {
-    background: rgba(0, 229, 163, 0.20);
-    border: 1px solid rgba(0, 229, 163, 0.30);
+    background-color: #4A3A25;
 }
 
 QToolButton#play:focus {
@@ -149,36 +145,36 @@ QToolButton#play:focus {
 
 /* --- Inputs & SpinBoxes --- */
 LineEdit, SearchLineEdit, #field {
-    background-color: rgba(14, 25, 27, 0.75);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 10px;
-    color: #F2F7F6;
+    background-color: #242424;
+    border: 1px solid #282828;
+    border-radius: 8px;
+    color: #F4F4F4;
     padding: 6px 12px;
     font-size: 13px;
 }
 
 LineEdit:hover, SearchLineEdit:hover {
-    border: 1px solid rgba(0, 229, 163, 0.40);
+    border: 1px solid #383838;
 }
 
 LineEdit:focus, SearchLineEdit:focus {
-    border: 1px solid #00E5A3;
-    background-color: rgba(16, 32, 35, 0.88);
-    selection-background-color: #00E5A3;
-    selection-color: #031711;
+    border: 1px solid #F2A437;
+    background-color: #242424;
+    selection-background-color: #F2A437;
+    selection-color: #1A1204;
 }
 
 ComboBox {
-    background-color: rgba(14, 25, 27, 0.75);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 10px;
-    color: #F2F7F6;
+    background-color: #242424;
+    border: 1px solid #282828;
+    border-radius: 8px;
+    color: #F4F4F4;
     padding: 6px 12px;
     font-size: 13px;
 }
 
 ComboBox:hover {
-    border: 1px solid #00E5A3;
+    border: 1px solid #383838;
 }
 
 /* --- Tables --- */
@@ -186,17 +182,17 @@ TableWidget, QTableWidget {
     background-color: transparent;
     border: none;
     outline: 0;
-    color: #F2F7F6;
+    color: #F4F4F4;
     font-size: 13px;
 }
 
 QTableWidget::item, TableWidget::item {
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    border-bottom: 1px solid #242424;
     padding: 0 8px;
 }
 
 QTableWidget::item:selected, TableWidget::item:selected {
-    background-color: rgba(0, 229, 163, 0.12);
+    background-color: #242424;
     color: #FFFFFF;
 }
 
@@ -206,27 +202,27 @@ QHeaderView {
 
 QHeaderView::section {
     background: transparent;
-    color: #68827E;
+    color: #707070;
     border: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+    border-bottom: 1px solid #242424;
     padding: 0 8px;
     font-size: 12px;
     font-weight: 500;
 }
 
 QTableWidget QLineEdit {
-    background: rgba(15, 27, 29, 0.95);
-    color: #F2F7F6;
-    border: 1px solid #00E5A3;
+    background-color: #242424;
+    color: #F4F4F4;
+    border: 1px solid #F2A437;
     border-radius: 6px;
     padding: 0 6px;
-    selection-background-color: #00E5A3;
-    selection-color: #031711;
+    selection-background-color: #F2A437;
+    selection-color: #1A1204;
 }
 
 /* --- CheckBoxes --- */
 QCheckBox {
-    color: #9BB4B0;
+    color: #A8A8A8;
     spacing: 8px;
     font-size: 13px;
 }
@@ -234,33 +230,33 @@ QCheckBox {
 QCheckBox::indicator {
     width: 16px;
     height: 16px;
-    border-radius: 5px;
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    background: rgba(14, 25, 27, 0.7);
+    border-radius: 4px;
+    border: 1px solid #383838;
+    background-color: #242424;
 }
 
 QCheckBox::indicator:hover {
-    border-color: #00E5A3;
+    border-color: #F2A437;
 }
 
 QCheckBox::indicator:checked {
-    background: #00E5A3;
-    border-color: #00E5A3;
+    background-color: #F2A437;
+    border-color: #F2A437;
 }
 
 QCheckBox:focus {
-    color: #F2F7F6;
+    color: #F4F4F4;
 }
 
 /* --- Sliders --- */
 QSlider::groove:horizontal {
     height: 4px;
-    background: rgba(255, 255, 255, 0.10);
+    background-color: #282828;
     border-radius: 2px;
 }
 
 QSlider::sub-page:horizontal {
-    background: #00E5A3;
+    background-color: #F2A437;
     border-radius: 2px;
 }
 
@@ -280,13 +276,13 @@ QScrollBar:vertical {
 }
 
 QScrollBar::handle:vertical {
-    background: rgba(255, 255, 255, 0.15);
+    background-color: #333333;
     border-radius: 4px;
     min-height: 24px;
 }
 
 QScrollBar::handle:vertical:hover {
-    background: rgba(0, 229, 163, 0.40);
+    background-color: #444444;
 }
 
 QScrollBar:horizontal {
@@ -296,11 +292,11 @@ QScrollBar:horizontal {
 }
 
 QScrollBar::handle:horizontal {
-    background: rgba(255, 255, 255, 0.15);
+    background-color: #333333;
     border-radius: 4px;
     min-width: 24px;
 }
 
 QScrollBar::handle:horizontal:hover {
-    background: rgba(0, 229, 163, 0.40);
+    background-color: #444444;
 }
