@@ -6,11 +6,11 @@ from styles import colors
 
 
 def apply_theme(dark: bool = True) -> None:
-    """The redesigned app is dark only with neon emerald glassmorphism."""
+    """The redesigned app is dark black with golden (#F2A437) accents."""
     setTheme(Theme.DARK)
-    setThemeColor(colors.NEON)
+    setThemeColor(colors.GOLDEN)
 
-    # Load custom glassmorphism stylesheet onto the application
+    # Load custom solid dark stylesheet onto the application
     qss_file = Path(__file__).parent / "app.qss"
     if qss_file.exists():
         with open(qss_file, "r", encoding="utf-8") as f:

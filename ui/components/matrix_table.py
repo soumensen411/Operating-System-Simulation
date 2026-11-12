@@ -25,26 +25,26 @@ from ui.components.widgets import ROW_H, CenteredEditorDelegate
 # ── Custom item data role for per-row background colour ─────────────────────
 _ROW_BG_ROLE = Qt.UserRole + 100
 
-# ── Simulation colour palette ─────────────────────────────────────────────────
-# Active row: solid teal-emerald fill — the whole row lights up
-EVAL_BG      = QColor(  0, 148, 100, 190)
-EVAL_BG_CELL = QColor(  0, 165, 112, 210)
-EVAL_TEXT    = "#EDFFF8"
+# ── Simulation colour palette (Golden #F2A437 & Dark) ─────────────────────────
+# Active row: solid golden fill (#F2A437) — the whole row lights up in golden
+EVAL_BG      = QColor(242, 164,  55, 195)
+EVAL_BG_CELL = QColor(242, 164,  55, 220)
+EVAL_TEXT    = "#1A1204"
 
-# Finished row: darker emerald wash
-DONE_BG   = QColor(  0, 110,  72, 160)
-DONE_TEXT = "#B8FFE6"
+# Finished row: warm subdued golden/amber wash
+DONE_BG   = QColor(140,  95,  30, 150)
+DONE_TEXT = "#FDE68A"
 
 # Need cell: satisfied (Need ≤ Work)
-PASS_BG   = QColor(  0, 200, 130, 180)
-PASS_TEXT = "#EDFFF8"
+PASS_BG   = QColor( 50, 175,  85, 190)
+PASS_TEXT = "#FFFFFF"
 
 # Need cell: shortage (Need > Work)
-FAIL_BG   = QColor(255,  70,  70,  95)
-FAIL_TEXT = "#FFDDDD"
+FAIL_BG   = QColor(230,  55,  55, 190)
+FAIL_TEXT = "#FFFFFF"
 
 # Deadlock-stuck row
-STUCK_BG   = QColor(220,  40,  40,  65)
+STUCK_BG   = QColor(220,  40,  40, 130)
 STUCK_TEXT = "#FF8888"
 
 # Legacy alias names kept for other callers

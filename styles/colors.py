@@ -1,60 +1,66 @@
-"""Design tokens: dark obsidian glassmorphism with neon emerald / mint accents.
-Inspired by the GLASSERMORTISIN and Neon Glass design specs.
-"""
+"""Design tokens: Solid dark black background, #1B1B1B panels, and #F2A437 golden elements."""
 
-# Obsidian glass surfaces with deep dark greenish/teal undertones
-BG = "#080E10"              # Deep canvas background
-PANEL = "#0F181A"           # Frosted glass panel surface
-PANEL_GLASS = "rgba(15, 25, 27, 0.82)"
-PANEL_GLASS_HOVER = "rgba(22, 38, 41, 0.90)"
-INSET = "#142326"           # Inset elements, cards, inputs
-INSET_GLASS = "rgba(20, 35, 38, 0.70)"
-LINE = "#1C3336"            # Hairlines, subtle borders
-LINE_GLASS = "rgba(255, 255, 255, 0.12)"     # Polished glass border
-LINE_SHINE = "rgba(255, 255, 255, 0.28)"     # Specular top rim shine
+# Solid dark black canvas and #1B1B1B panel surfaces (no glass transparency)
+BG = "#101010"              # Deep solid dark black canvas background
+PANEL = "#1B1B1B"           # Solid #1B1B1B raised panel surface
+PANEL_GLASS = PANEL         # Kept as alias for backwards compatibility
+PANEL_GLASS_HOVER = "#242424"
+INSET = "#242424"           # Solid inset elements, cards, inputs
+INSET_GLASS = INSET
+LINE = "#282828"            # Solid hairlines and borders
+LINE_GLASS = LINE
+LINE_SHINE = LINE
 
-# Typography: crisp ice-white and muted sage/slate
-TEXT = "#F2F7F6"            # Primary text
-TEXT2 = "#9BB4B0"           # Secondary text
-TEXT3 = "#68827E"           # Muted captions & metadata
-BLOCK = "#233A3D"           # Neutral work blocks
+# Typography: crisp white and neutral slate
+TEXT = "#F4F4F4"            # Primary text
+TEXT2 = "#A8A8A8"           # Secondary text
+TEXT3 = "#707070"           # Muted captions & metadata
+BLOCK = "#3D3D3D"           # Neutral work blocks
 
-# Vibrant Neon Emerald / Mint (matches the Neon Glass inspiration images)
-NEON = "#00E5A3"
-NEON_HOVER = "#24F8B7"
-NEON_PRESSED = "#00BD86"
-NEON_GLOW = "rgba(0, 229, 163, 0.35)"
-NEON_DIM = "rgba(0, 229, 163, 0.12)"
-ON_NEON = "#031711"         # High-contrast dark text on neon emerald
+# Golden Element Colors (#F2A437)
+GOLDEN = "#F2A437"
+GOLDEN_HOVER = "#F6B858"
+GOLDEN_PRESSED = "#DD8F26"
+GOLDEN_GLOW = GOLDEN
+GOLDEN_DIM = "#2A241A"
+ON_GOLDEN = "#1A1204"       # High-contrast dark text on golden
 
-# Amber / Primary Accent tokens mapped to neon emerald
-AMBER = NEON
-AMBER_HOVER = NEON_HOVER
-AMBER_PRESSED = NEON_PRESSED
-ON_AMBER = ON_NEON
+# Accent & Amber tokens mapped to golden
+AMBER = GOLDEN
+AMBER_HOVER = GOLDEN_HOVER
+AMBER_PRESSED = GOLDEN_PRESSED
+ON_AMBER = ON_GOLDEN
+
+# Neon aliases mapped to golden for seamless backward compatibility
+NEON = GOLDEN
+NEON_HOVER = GOLDEN_HOVER
+NEON_PRESSED = GOLDEN_PRESSED
+NEON_GLOW = GOLDEN_GLOW
+NEON_DIM = GOLDEN_DIM
+ON_NEON = ON_GOLDEN
 
 # Semantic statuses
-SUCCESS = "#00E5A3"         # Safe, hit, granted
-SUCCESS_DIM = "#0D382B"
-ERROR = "#FF5C5C"           # Unsafe, fault, denied
-ERROR_DIM = "#4A1818"
-WARNING = "#FBBF24"
+SUCCESS = "#52C46A"         # Safe, hit, granted
+SUCCESS_DIM = "#1D3B23"
+ERROR = "#E55353"           # Unsafe, fault, denied
+ERROR_DIM = "#4A1B1B"
+WARNING = GOLDEN
 
 # Legacy aliases for backward compatibility across all modules
 BG2 = PANEL
 BG3 = INSET
 CARD = INSET
 CARD_SOLID = PANEL
-CARD_GLASS = PANEL_GLASS
-CARD_HOVER = INSET
+CARD_GLASS = PANEL
+CARD_HOVER = "#242424"
 BORDER = LINE
-BORDER_GLOW = NEON
-BORDER_ACCENT = NEON
-BORDER_NEON = NEON
-ACCENT = NEON
-ACCENT_LIGHT = NEON_HOVER
-ACCENT_DIM = NEON_DIM
-ACCENT_NEON = NEON
+BORDER_GLOW = GOLDEN
+BORDER_ACCENT = GOLDEN
+BORDER_NEON = GOLDEN
+ACCENT = GOLDEN
+ACCENT_LIGHT = GOLDEN_HOVER
+ACCENT_DIM = GOLDEN_DIM
+ACCENT_NEON = GOLDEN
 ACCENT2 = TEXT2
 IDLE = LINE
 SAFE = SUCCESS
@@ -62,18 +68,18 @@ DANGER = ERROR
 TEXT_MUTED = TEXT3
 TEXT_PRIMARY = TEXT
 TEXT_SECONDARY = TEXT2
-TEXT_ON_ACCENT = ON_NEON
+TEXT_ON_ACCENT = ON_GOLDEN
 
-# Categorical cyber glass palette for processes and resources
+# Categorical cyber palette for processes and resources featuring golden primary
 PROCESS_COLORS = [
-    "#00E5A3",  # Neon Emerald
-    "#38BDF8",  # Neon Cyan
-    "#818CF8",  # Neon Indigo
-    "#C084FC",  # Neon Purple
-    "#F472B6",  # Neon Pink
-    "#FB923C",  # Neon Orange
-    "#FACC15",  # Neon Yellow
-    "#2DD4BF",  # Neon Teal
+    "#F2A437",  # Golden
+    "#38BDF8",  # Cyber Cyan
+    "#A78BFA",  # Cyber Violet
+    "#F472B6",  # Pink
+    "#4ADE80",  # Green
+    "#FB923C",  # Orange
+    "#E879F9",  # Magenta
+    "#34D399",  # Mint
 ]
 
 
