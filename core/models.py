@@ -112,3 +112,60 @@ class DiskResult:
     total_seek: int
     avg_seek: float
     steps: list[DiskStep]           # for playback animation
+
+
+# ── File System models ───────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class FileBlock:
+    """Snapshot of a single disk block."""
+    block_id: int
+    file_name: str | None = None
+    is_index_block: bool = False
+    next_block: int | None = None
+    color: str | None = None
+
+
+@dataclass(frozen=True)
+class FileMetadata:
+    name: str
+    size: int                       # in blocks
+    method: str                     # "Contiguous", "Linked", "Indexed"
+    blocks: tuple[int, ...]
+    start_block: int | None = None
+    index_block: int | None = None
+    color: str = "#F2A437"
+
+
+@dataclass(frozen=True)
+class FileSystemStep:
+    step_num: int
+    action: str                     # "ALLOCATE", "DELETE", "DEFRAGMENT", "READ"
+    file_name: str
+    affected_blocks: tuple[int, ...]
+    free_blocks_count: int
+    details: str
+
+
+# ── Protection & Security models ─────────────────────────────────
+
+
+@dataclass(frozen=True)
+class SecurityStep:
+    subject: str
+    object_name: str
+    operation: str                  # "Read", "Write", "Execute"
+    granted: bool
+    reason: str
+    model_used: str                 # "Access Matrix", "ACL", "Capability List", "RBAC"
+
+
+@dataclass(frozen=True)
+class SecurityResult:
+    subject: str
+    object_name: str
+    operation: str
+    granted: bool
+    model_used: str
+    audit_trail: list[str]

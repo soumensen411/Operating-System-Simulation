@@ -105,6 +105,14 @@ MODULE_META: dict[str, dict[str, str]] = {
         "icon": "sync",
         "desc": "Producer-Consumer, Readers-Writers and Dining Philosophers",
     },
+    "File System": {
+        "icon": "folder",
+        "desc": "Contiguous, linked and indexed allocation with cluster map",
+    },
+    "Protection & Security": {
+        "icon": "shield",
+        "desc": "Access matrix, ACL, capability lists and RBAC policy audit",
+    },
     "Algorithm Comparison": {
         "icon": "bars",
         "desc": "Side-by-side benchmarks across the scheduling algorithms",
@@ -166,6 +174,30 @@ def _icon_bars(p: QPainter) -> None:
     p.drawLine(QPointF(13, 13), QPointF(13, 6))
 
 
+def _icon_folder(p: QPainter) -> None:
+    path = QPainterPath()
+    path.moveTo(2, 4.5)
+    path.lineTo(6, 4.5)
+    path.lineTo(7.5, 6.5)
+    path.lineTo(14, 6.5)
+    path.lineTo(14, 13)
+    path.lineTo(2, 13)
+    path.closeSubpath()
+    p.drawPath(path)
+
+
+def _icon_shield(p: QPainter) -> None:
+    path = QPainterPath()
+    path.moveTo(8, 2.5)
+    path.lineTo(13.5, 4.5)
+    path.lineTo(13.5, 8.5)
+    path.cubicTo(13.5, 12, 8, 14.5, 8, 14.5)
+    path.cubicTo(8, 14.5, 2.5, 12, 2.5, 8.5)
+    path.lineTo(2.5, 4.5)
+    path.closeSubpath()
+    p.drawPath(path)
+
+
 def _icon_dot(p: QPainter) -> None:
     p.drawEllipse(QRectF(5, 5, 6, 6))
 
@@ -173,7 +205,7 @@ def _icon_dot(p: QPainter) -> None:
 _ICONS: dict[str, Callable[[QPainter], None]] = {
     "activity": _icon_activity, "chip": _icon_chip, "lock": _icon_lock,
     "memory": _icon_memory, "disk": _icon_disk, "sync": _icon_sync,
-    "bars": _icon_bars, "dot": _icon_dot,
+    "bars": _icon_bars, "folder": _icon_folder, "shield": _icon_shield, "dot": _icon_dot,
 }
 
 
