@@ -189,3 +189,139 @@ def test_cpu_figures_and_timeline_follow_the_run(qapp):
     assert page.fig["avg_waiting"].value.text() == "3.00"
     assert page.fig["avg_turnaround"].value.text() == "7.00"
     assert page.result_table.rowCount() == 4
+
+
+def test_file_system_ui(qapp):
+    from ui.pages.file_system import FileSystemPage
+
+    page = FileSystemPage()
+    page.resize(950, 700)
+    page.show()
+    qapp.processEvents()
+
+    # Verify initial scenario loaded
+    assert page.sim.total_blocks == 64
+    assert page.dir_table.rowCount() > 0
+    assert page.grid_visualizer is not None
+    assert "vmlinuz" in page.sim.files
+
+    # Test allocating a new file
+    page.input_name.setText("test_file.bin")
+    page.spin_size.setValue(3)
+    page.combo_method.setCurrentText("Contiguous")
+    page.btn_allocate.click()
+    qapp.processEvents()
+    assert "test_file.bin" in page.sim.files
+
+    # Test clicking block inspector
+    start_blk = page.sim.files["test_file.bin"].start_block
+    page.grid_visualizer.block_clicked.emit(start_blk)
+    assert str(start_blk) in page.block_info_lbl.text()
+
+    # Test defragmentation
+    page.btn_defrag.click()
+    qapp.processEvents()
+    assert len(page.sim.history) > 0
+    assert page.sim.history[-1].action == "DEFRAGMENT"
+
+    # Test deleting file
+    page._on_delete_file("test_file.bin")
+    qapp.processEvents()
+    assert "test_file.bin" not in page.sim.files
+
+
+def test_security_ui(qapp):
+    from ui.pages.protection_security import SecurityPage
+
+    page = SecurityPage()
+    page.resize(950, 700)
+    page.show()
+    qapp.processEvents()
+
+    # Initial state
+    assert page.matrix_table.rowCount() == len(page.matrix_sim.domains)
+    assert page.matrix_table.columnCount() == len(page.matrix_sim.objects)
+
+    # Pivot switching
+    page._switch_tab(1)
+    assert page.acl_cap_widget.isVisible()
+    page._switch_tab(2)
+    assert page.rbac_widget.isVisible()
+    page._switch_tab(0)
+    assert page.matrix_view_widget.isVisible()
+
+    # Test evaluation with Access Matrix: Kernel write on shadow -> Granted
+    page.combo_eval_model.setCurrentText("Access Matrix")
+    page.combo_subj.setCurrentText("Kernel (D1)")
+    page.combo_obj.setCurrentText("/etc/shadow")
+    page.combo_op.setCurrentText("Write")
+    page.btn_eval.click()
+    qapp.processEvents()
+    assert "GRANTED" in page.lbl_verdict_badge.text()
+
+    # Guest write on shadow -> Denied
+    page.combo_subj.setCurrentText("Guest (D4)")
+    page.btn_eval.click()
+    qapp.processEvents()
+    assert "DENIED" in page.lbl_verdict_badge.text()
+
+    # Test RBAC evaluation: Alice (Admin) write on shadow -> Granted
+    page.combo_eval_model.setCurrentText("RBAC")
+    page.combo_subj.setCurrentText("Alice")
+    page.combo_obj.setCurrentText("/etc/shadow")
+    page.combo_op.setCurrentText("Write")
+    page.btn_eval.click()
+    qapp.processEvents()
+    assert "GRANTED" in page.lbl_verdict_badge.text()
+
+
+def test_algorithm_comparison_ui(qapp):
+    from ui.pages.algorithm_comparison import AlgorithmComparisonPage
+
+    page = AlgorithmComparisonPage()
+    page.resize(950, 700)
+    page.show()
+    qapp.processEvents()
+
+    # CPU benchmark
+    assert page._current_mode == 0
+    assert page.table.rowCount() >= 4
+    assert len(page.chart.data) >= 4
+    assert page.stat_best.value.text() != "-"
+
+    # Switch to Page Replacement benchmark
+    page._switch_benchmark(1)
+    qapp.processEvents()
+    assert page._current_mode == 1
+    assert page.table.rowCount() == 3  # FIFO, LRU, Optimal
+    assert len(page.chart.data) == 3
+
+    # Switch to Disk Scheduling benchmark
+    page._switch_benchmark(2)
+    qapp.processEvents()
+    assert page._current_mode == 2
+    assert page.table.rowCount() >= 4  # FCFS, SSTF, SCAN, LOOK
+    assert len(page.chart.data) >= 4
+
+
+def test_main_window_integration(qapp):
+    from ui.main_window import MainWindow
+
+    win = MainWindow()
+    win.resize(1100, 750)
+    win.show()
+    qapp.processEvents()
+
+    assert len(win.PLANNED) == 0
+    # Check that navigation subinterfaces contain all our modules
+    names = [win.stackedWidget.widget(i).objectName() for i in range(win.stackedWidget.count())]
+    assert "file_system" in names
+    assert "protection_security" in names
+    assert "algorithm_comparison" in names
+    assert "dashboard" in names
+    assert "task_manager" in names
+    assert "settings" in names
+    assert "about" in names
+    win.close()
+
+
