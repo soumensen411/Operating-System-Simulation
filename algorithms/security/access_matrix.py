@@ -1,166 +1,138 @@
-"""Access Matrix, Access Control List (ACL), and Capability List (C-List)
-simulation of OS protection domains and access rights.
+"""Access-control matrix with owner-controlled grant and revoke (no Qt).
+
+Rows are protection domains, columns are objects. A cell holds a set of rights:
+``r`` read, ``w`` write, ``x`` execute and ``o`` owner (may grant or revoke on that object).
+
+Requests (one per line or separated by ``;``)::
+
+    D1 read F1                 is D1 allowed to read F1
+    D1 grant r F1 D2           D1 (owner of F1) gives D2 the read right on F1
+    D1 revoke w F1 D2          D1 (owner of F1) takes the write right from D2
 """
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Set, Tuple
-from core.models import SecurityResult
+from dataclasses import dataclass, field
+
+RIGHTS = "rwxo"
+WORDS = {"read": "r", "write": "w", "execute": "x", "exec": "x", "owner": "o"}
+
+Matrix = dict[tuple[str, str], frozenset[str]]
 
 
-class AccessMatrixSimulator:
-    """Simulates an OS Access Matrix with row-wise capability decomposition,
-    column-wise ACL decomposition, and access enforcement.
-    """
+@dataclass(frozen=True)
+class AccessStep:
+    index: int
+    text: str
+    granted: bool
+    reason: str
+    matrix: tuple[tuple[str, ...], ...]     # rights text per [domain][object]
+    cell: tuple[int, int] | None            # (row, column) the request touched
 
-    VALID_RIGHTS = {"R", "W", "X", "O"}  # Read, Write, Execute, Owner
 
-    def __init__(self):
-        self.domains: List[str] = ["Kernel (D1)", "Admin (D2)", "User_Alice (D3)", "Guest (D4)"]
-        self.objects: List[str] = [
-            "/etc/shadow",
-            "/var/log/syslog",
-            "database.db",
-            "/home/alice/notes.txt",
-            "printer_spooler",
-        ]
-        # (domain, object) -> set of rights
-        self.matrix: Dict[Tuple[str, str], Set[str]] = {}
-        # domain -> set of target domains it can switch to
-        self.domain_switches: Dict[str, Set[str]] = {}
-        self._init_defaults()
+@dataclass(frozen=True)
+class AccessResult:
+    domains: list[str]
+    objects: list[str]
+    steps: list[AccessStep]
+    metrics: dict[str, float] = field(default_factory=dict)
 
-    def _init_defaults(self):
-        # Kernel: full control
-        for obj in self.objects:
-            self.matrix[("Kernel (D1)", obj)] = {"R", "W", "X", "O"}
 
-        # Admin: read/write logs and database, read notes, execute printer
-        self.matrix[("Admin (D2)", "/var/log/syslog")] = {"R", "W"}
-        self.matrix[("Admin (D2)", "database.db")] = {"R", "W"}
-        self.matrix[("Admin (D2)", "printer_spooler")] = {"X"}
-        self.matrix[("Admin (D2)", "/home/alice/notes.txt")] = {"R"}
+def parse_rights(text: str) -> frozenset[str]:
+    cleaned = text.strip().replace("-", "").lower()
+    bad = sorted(set(cleaned) - set(RIGHTS))
+    if bad:
+        raise ValueError(f"Unknown right '{bad[0]}': use r, w, x or o")
+    return frozenset(cleaned)
 
-        # User_Alice: owner of her notes, can read logs, can use printer
-        self.matrix[("User_Alice (D3)", "/home/alice/notes.txt")] = {"R", "W", "O"}
-        self.matrix[("User_Alice (D3)", "/var/log/syslog")] = {"R"}
-        self.matrix[("User_Alice (D3)", "printer_spooler")] = {"X"}
 
-        # Guest: read notes only
-        self.matrix[("Guest (D4)", "/home/alice/notes.txt")] = {"R"}
+def rights_text(rights: frozenset[str]) -> str:
+    return "".join(r for r in RIGHTS if r in rights)
 
-        # Domain switching
-        self.domain_switches["User_Alice (D3)"] = {"Admin (D2)"}
 
-    def get_rights(self, domain: str, obj: str) -> Set[str]:
-        return self.matrix.get((domain, obj), set())
+def acl(domains: list[str], objects: list[str], matrix: Matrix, obj: str) -> list[tuple[str, str]]:
+    """Access list of one object: the column of the matrix."""
+    return [(d, rights_text(matrix.get((d, obj), frozenset()))) for d in domains
+            if matrix.get((d, obj))]
 
-    def set_rights(self, domain: str, obj: str, rights: Set[str]) -> None:
-        if domain not in self.domains:
-            raise ValueError(f"Domain '{domain}' not found.")
-        if obj not in self.objects:
-            raise ValueError(f"Object '{obj}' not found.")
-        cleaned = {r.upper() for r in rights if r.upper() in self.VALID_RIGHTS}
-        if cleaned:
-            self.matrix[(domain, obj)] = cleaned
+
+def capabilities(domains: list[str], objects: list[str], matrix: Matrix,
+                 domain: str) -> list[tuple[str, str]]:
+    """Capability list of one domain: the row of the matrix."""
+    return [(o, rights_text(matrix.get((domain, o), frozenset()))) for o in objects
+            if matrix.get((domain, o))]
+
+
+def parse_requests(text: str) -> list[tuple[str, ...]]:
+    out: list[tuple[str, ...]] = []
+    for raw in text.replace(";", "\n").splitlines():
+        parts = raw.split()
+        if not parts:
+            continue
+        if len(parts) == 3:
+            right = WORDS.get(parts[1].lower(), parts[1].lower())
+            if right not in "rwx" or len(right) != 1:
+                raise ValueError(f"'{raw.strip()}': right must be read, write or execute")
+            out.append((parts[0], "check", right, parts[2]))
+        elif len(parts) == 5 and parts[1].lower() in ("grant", "revoke"):
+            right = WORDS.get(parts[2].lower(), parts[2].lower())
+            if len(right) != 1 or right not in RIGHTS:
+                raise ValueError(f"'{raw.strip()}': unknown right '{parts[2]}'")
+            out.append((parts[0], parts[1].lower(), right, parts[3], parts[4]))
         else:
-            self.matrix.pop((domain, obj), None)
+            raise ValueError(f"'{raw.strip()}': use '<domain> read <object>' or "
+                             "'<domain> grant r <object> <domain>'")
+    if not out:
+        raise ValueError("Enter at least one request")
+    return out
 
-    def add_domain(self, domain: str) -> None:
-        domain = domain.strip()
-        if not domain:
-            raise ValueError("Domain name cannot be empty.")
-        if domain in self.domains:
-            raise ValueError(f"Domain '{domain}' already exists.")
-        self.domains.append(domain)
 
-    def add_object(self, obj: str) -> None:
-        obj = obj.strip()
-        if not obj:
-            raise ValueError("Object name cannot be empty.")
-        if obj in self.objects:
-            raise ValueError(f"Object '{obj}' already exists.")
-        self.objects.append(obj)
+def run_requests(domains: list[str], objects: list[str], matrix: Matrix,
+                 requests: list[tuple[str, ...]]) -> AccessResult:
+    cur: Matrix = dict(matrix)
+    steps: list[AccessStep] = []
+    granted = denied = changes = 0
 
-    def delete_domain(self, domain: str) -> None:
-        if domain in self.domains:
-            self.domains.remove(domain)
-            keys = [k for k in self.matrix if k[0] == domain]
-            for k in keys:
-                del self.matrix[k]
-            self.domain_switches.pop(domain, None)
+    def snap() -> tuple[tuple[str, ...], ...]:
+        return tuple(tuple(rights_text(cur.get((d, o), frozenset())) for o in objects)
+                     for d in domains)
 
-    def delete_object(self, obj: str) -> None:
-        if obj in self.objects:
-            self.objects.remove(obj)
-            keys = [k for k in self.matrix if k[1] == obj]
-            for k in keys:
-                del self.matrix[k]
+    for i, req in enumerate(requests):
+        dom, kind, right, obj = req[0], req[1], req[2], req[3]
+        text = f"{dom} {WORDS_REV.get(right, right)} {obj}" if kind == "check" else \
+            f"{dom} {kind} {right} {obj} {req[4]}"
+        if dom not in domains or obj not in objects or (kind != "check" and req[4] not in domains):
+            bad = dom if dom not in domains else obj if obj not in objects else req[4]
+            steps.append(AccessStep(i, text, False, f"'{bad}' is not in the matrix", snap(), None))
+            denied += 1
+            continue
+        r, c = domains.index(dom), objects.index(obj)
+        have = cur.get((dom, obj), frozenset())
+        if kind == "check":
+            ok = right in have
+            reason = (f"{dom} holds {right} on {obj}" if ok else
+                      f"{dom} has {rights_text(have) or 'no rights'} on {obj}, not {right}")
+            granted += ok
+            denied += not ok
+            steps.append(AccessStep(i, text, ok, reason, snap(), (r, c)))
+            continue
+        if "o" not in have:
+            denied += 1
+            steps.append(AccessStep(i, text, False,
+                                    f"{dom} is not an owner of {obj}, so it cannot {kind}",
+                                    snap(), (r, c)))
+            continue
+        tgt = req[4]
+        tcell = cur.get((tgt, obj), frozenset())
+        cur[(tgt, obj)] = tcell | {right} if kind == "grant" else tcell - {right}
+        changes += 1
+        granted += 1
+        verb = "gave" if kind == "grant" else "removed"
+        prep = "to" if kind == "grant" else "from"
+        steps.append(AccessStep(i, text, True, f"{dom} {verb} {right} {prep} {tgt} on {obj}",
+                                snap(), (domains.index(tgt), c)))
+    return AccessResult(list(domains), list(objects), steps,
+                        {"granted": float(granted), "denied": float(denied),
+                         "matrix_changes": float(changes)})
 
-    def check_access(self, domain: str, obj: str, operation: str, model_type: str = "Access Matrix") -> SecurityResult:
-        """Verify access right using Access Matrix, ACL, or Capability List."""
-        op_code = operation[0].upper()
-        if op_code not in self.VALID_RIGHTS:
-            raise ValueError(f"Unknown operation '{operation}'. Must be Read (R), Write (W), Execute (X), or Owner (O).")
 
-        steps: List[str] = []
-        steps.append(f"Subject requesting access: '{domain}'")
-        steps.append(f"Target resource object: '{obj}'")
-        steps.append(f"Requested operation: '{operation}' ({op_code})")
-
-        if model_type == "Access Matrix":
-            steps.append(f"[Access Matrix View] Inspecting cell [{domain}, {obj}]...")
-            rights = self.get_rights(domain, obj)
-            steps.append(f"Found matrix entry rights: {sorted(list(rights)) if rights else 'None'}")
-            granted = op_code in rights
-        elif model_type == "ACL":
-            steps.append(f"[ACL View] Decomposing matrix column for object '{obj}'...")
-            acl = self.get_acl_for_object(obj)
-            domain_entry = next((entry for entry in acl if entry[0] == domain), None)
-            if domain_entry:
-                steps.append(f"Found ACL entry for '{domain}': {sorted(list(domain_entry[1]))}")
-                granted = op_code in domain_entry[1]
-            else:
-                steps.append(f"No entry for '{domain}' in ACL for '{obj}' (Default Deny).")
-                granted = False
-        else:  # Capability List
-            steps.append(f"[Capability List View] Decomposing matrix row for subject '{domain}'...")
-            clist = self.get_capability_list_for_domain(domain)
-            cap_entry = next((entry for entry in clist if entry[0] == obj), None)
-            if cap_entry:
-                steps.append(f"Subject possesses capability ticket for '{obj}': {sorted(list(cap_entry[1]))}")
-                granted = op_code in cap_entry[1]
-            else:
-                steps.append(f"Subject '{domain}' has no capability ticket for '{obj}' (Default Deny).")
-                granted = False
-
-        if granted:
-            steps.append(f"DECISION: ACCESS GRANTED. '{domain}' is authorized for '{operation}' on '{obj}'.")
-        else:
-            steps.append(f"DECISION: ACCESS DENIED. Missing '{op_code}' permission.")
-
-        return SecurityResult(
-            subject=domain,
-            object_name=obj,
-            operation=operation,
-            granted=granted,
-            model_used=model_type,
-            audit_trail=steps,
-        )
-
-    def get_acl_for_object(self, obj: str) -> List[Tuple[str, Set[str]]]:
-        """Column decomposition: returns list of (Domain, Rights) for this object."""
-        result = []
-        for d in self.domains:
-            r = self.get_rights(d, obj)
-            if r:
-                result.append((d, r))
-        return result
-
-    def get_capability_list_for_domain(self, domain: str) -> List[Tuple[str, Set[str]]]:
-        """Row decomposition: returns list of (Object, Rights) for this domain."""
-        result = []
-        for o in self.objects:
-            r = self.get_rights(domain, o)
-            if r:
-                result.append((o, r))
-        return result
+WORDS_REV = {"r": "read", "w": "write", "x": "execute", "o": "owner"}

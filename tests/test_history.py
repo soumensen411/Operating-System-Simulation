@@ -23,3 +23,12 @@ def test_clear_removes_simulations_only(tmp_path):
     h.clear()
     assert h.total() == 0 and h.recent() == []
     assert h.path == tmp_path / "c.db"
+
+
+def test_trace_helpers(tmp_path):
+    h = HistoryService(tmp_path / "r.db")
+    for i, ms in enumerate((2.0, 0.5, 1.0)):
+        h.record("CPU Scheduling" if i != 1 else "Disk Scheduling", "A", {}, {}, ms)
+    runs = h.recent_runs(2)
+    assert [r[0] for r in runs] == ["Disk Scheduling", "CPU Scheduling"]
+    assert h.min_exec_ms() == 0.5 and h.today_count() == 3

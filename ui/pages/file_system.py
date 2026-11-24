@@ -1,487 +1,287 @@
-"""File System Simulation Page:
-Simulates Contiguous, Linked, and Indexed block allocation,
-interactive disk cluster map, directory table, free space bit vector, and defragmentation.
-"""
+"""File system page: block allocation maps and the directory tree, one operation per step."""
 from __future__ import annotations
 
-import math
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import (
-    QFrame,
-    QGridLayout,
-    QGroupBox,
-    QHBoxLayout,
-    QHeaderView,
-    QLabel,
-    QTableWidget,
-    QTableWidgetItem,
-    QVBoxLayout,
-    QWidget,
-)
-from qfluentwidgets import (
-    BodyLabel,
-    CardWidget,
-    ComboBox,
-    InfoBar,
-    InfoBarPosition,
-    LineEdit,
-    PrimaryPushButton,
-    PushButton,
-    SubtitleLabel,
-    TableWidget,
-)
+import time
+from html import escape
 
-from algorithms.file_system.allocation import FileSystemSimulator
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import QLabel, QSizePolicy, QVBoxLayout, QWidget
+from qfluentwidgets import InfoBar, InfoBarPosition
+
+from algorithms.filesystem import METHODS, build_tree, format_blocks, parse_ops, simulate_fs
+from algorithms.filesystem.allocation import INDEX_CAPACITY, FsResult
+from services.history_service import get_history
+from services.playback_controller import PlaybackController
 from styles import colors
-from ui.components.scroll_page import make_scrollable
-from ui.components.spin_box import SpinBox
-from ui.components.stat_card import StatCard
+from styles import design as T
+from ui.components.form import field, inputs_row
+from ui.components.page_shell import PageShell
+from ui.components.segmented import Segmented
+from ui.components.spin_field import SpinField
+from ui.components.transport_bar import TransportBar
+from ui.components.widgets import (
+    Figure,
+    FigureGrid,
+    ResponsiveGrid,
+    button,
+    divider,
+    fit_table,
+    label,
+    make_table,
+    panel,
+    table_item,
+    text_input,
+)
+
+SAMPLE_OPS = ("create /home/a.txt 5; create /home/b.txt 3; create /etc/c.conf 6; "
+              "delete /home/b.txt; create /var/d.log 7; read /var/d.log; read /home/a.txt")
+SAMPLE_BLOCKS = 20
+CELL, GAP = 32, 4
+
+METHOD_NOTE = {
+    "Contiguous": "Each file is one run of neighbouring blocks. Fast to read, but free space "
+                  "breaks into holes that big files cannot use",
+    "Linked": "Each block points to the next. Any free block can be used, but reading "
+              "means following pointers one by one",
+    "Indexed": f"An index block lists the file's blocks (up to {INDEX_CAPACITY} per index "
+               "block). Any block is reachable directly, at the cost of index blocks",
+}
 
 
-class DiskBlockGridWidget(QWidget):
-    """Interactive visual representation of disk clusters / blocks."""
+class BlockMap(QWidget):
+    """The disk as a grid of blocks. Colour is the owning file, a dot marks index blocks,
+    and the outline marks the blocks touched by the current operation."""
 
-    block_clicked = Signal(int)
-
-    def __init__(self, simulator: FileSystemSimulator, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.sim = simulator
-        self.selected_block: int | None = None
-        self.setMinimumHeight(240)
-        self.setCursor(Qt.PointingHandCursor)
+        self._total = 0
+        self._names: list[str] = []
+        self._step = None
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setFixedHeight(CELL + 8)
 
-    def set_simulator(self, sim: FileSystemSimulator):
-        self.sim = sim
-        self.selected_block = None
+    def set_layout(self, total: int, names: list[str]) -> None:
+        self._total, self._names, self._step = total, names, None
+        self._fit()
         self.update()
 
-    def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            idx = self._pos_to_block_index(event.position().x(), event.position().y())
-            if idx is not None and 0 <= idx < self.sim.total_blocks:
-                self.selected_block = idx
-                self.block_clicked.emit(idx)
-                self.update()
-        super().mousePressEvent(event)
+    def set_step(self, step) -> None:
+        self._step = step
+        self.update()
 
-    def _pos_to_block_index(self, x: float, y: float) -> int | None:
-        cols = 16
-        rows = math.ceil(self.sim.total_blocks / cols)
-        pad = 8
-        gap = 6
-        avail_w = self.width() - 2 * pad
-        avail_h = self.height() - 2 * pad
-        block_w = (avail_w - (cols - 1) * gap) / cols
-        block_h = (avail_h - (rows - 1) * gap) / rows
+    def _cols(self) -> int:
+        return max(4, (self.width() + GAP) // (CELL + GAP))
 
-        if x < pad or y < pad:
-            return None
-        col = int((x - pad) / (block_w + gap))
-        row = int((y - pad) / (block_h + gap))
-        if 0 <= col < cols and 0 <= row < rows:
-            idx = row * cols + col
-            return idx if idx < self.sim.total_blocks else None
-        return None
+    def _fit(self) -> None:
+        rows = -(-self._total // self._cols()) if self._total else 1
+        self.setFixedHeight(rows * (CELL + GAP) + 4)
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        self._fit()
 
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-
-        # Panel canvas
-        p.fillRect(self.rect(), QColor(colors.PANEL))
-
-        cols = 16
-        rows = math.ceil(self.sim.total_blocks / cols)
-        pad = 10
-        gap = 6
-        avail_w = self.width() - 2 * pad
-        avail_h = self.height() - 2 * pad
-        block_w = max(18.0, (avail_w - (cols - 1) * gap) / cols)
-        block_h = max(18.0, (avail_h - (rows - 1) * gap) / rows)
-
-        snapshot = self.sim.get_disk_blocks_snapshot()
-        font_num = QFont("Cascadia Mono", 8)
-        font_label = QFont("Segoe UI", 7, QFont.Bold)
-
-        for i, blk in enumerate(snapshot):
-            r = i // cols
-            c = i % cols
-            bx = pad + c * (block_w + gap)
-            by = pad + r * (block_h + gap)
-            rect = QRectF(bx, by, block_w, block_h)
-
-            is_sel = (i == self.selected_block)
-
-            if blk.file_name is None:
-                # Free block
-                p.setPen(QPen(QColor(colors.LINE), 1))
-                p.setBrush(QColor(colors.INSET))
-                p.drawRoundedRect(rect, 4, 4)
-
-                p.setPen(QColor(colors.TEXT3))
-                p.setFont(font_num)
-                p.drawText(rect, Qt.AlignCenter, str(i))
-            else:
-                # Allocated block
-                base_color = QColor(blk.color or colors.GOLDEN)
-                border_color = QColor(colors.TEXT) if is_sel else base_color
-
-                p.setPen(QPen(border_color, 2 if is_sel else 1))
-                fill_color = QColor(base_color)
-                fill_color.setAlpha(180 if not is_sel else 240)
-                p.setBrush(fill_color)
-                p.drawRoundedRect(rect, 4, 4)
-
-                # Text / badge
-                p.setPen(QColor("#FFFFFF"))
-                p.setFont(font_num)
-                if blk.is_index_block:
-                    p.drawText(QRectF(bx, by + 1, block_w, block_h * 0.5), Qt.AlignCenter, f"{i} [IDX]")
-                else:
-                    p.drawText(QRectF(bx, by + 1, block_w, block_h * 0.5), Qt.AlignCenter, str(i))
-
-                p.setFont(font_label)
-                # Short name
-                short = blk.file_name[:4]
-                p.drawText(QRectF(bx, by + block_h * 0.45, block_w, block_h * 0.5), Qt.AlignCenter, short)
-
-
-class FileSystemPage(QWidget):
-    """Complete File System Simulation Interface."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("file_system")
-        self.sim = FileSystemSimulator(total_blocks=64)
-        self._init_ui()
-        self._load_sample_data()
-
-    def _init_ui(self):
-        root = QVBoxLayout(self)
-        root.setContentsMargins(24, 20, 24, 24)
-        root.setSpacing(16)
-
-        # Header
-        header = QVBoxLayout()
-        header.setSpacing(4)
-        title = SubtitleLabel("File System & Allocation Simulation")
-        title.setStyleSheet(f"font-size: 20px; font-weight: bold; color: {colors.TEXT};")
-        subtitle = BodyLabel(
-            "Simulates Contiguous, Linked, and Indexed block allocation, directory tracking, "
-            "free-space bitmap management, and external fragmentation defragmentation."
-        )
-        subtitle.setStyleSheet(f"color: {colors.TEXT2};")
-        header.addWidget(title)
-        header.addWidget(subtitle)
-        root.addLayout(header)
-
-        # Metrics row
-        self.stats_layout = QHBoxLayout()
-        self.stats_layout.setSpacing(12)
-        self.stat_total = StatCard("TOTAL BLOCKS", "64", "Capacity")
-        self.stat_allocated = StatCard("ALLOCATED", "0", "0% in use", color=colors.GOLDEN)
-        self.stat_free = StatCard("FREE BLOCKS", "64", "Available", color=colors.SUCCESS)
-        self.stat_frag = StatCard("EXT. FRAGMENTATION", "0.0%", "Compaction target", color=colors.ERROR)
-
-        self.stats_layout.addWidget(self.stat_total)
-        self.stats_layout.addWidget(self.stat_allocated)
-        self.stats_layout.addWidget(self.stat_free)
-        self.stats_layout.addWidget(self.stat_frag)
-        root.addLayout(self.stats_layout)
-
-        # Main interactive disk cluster visualizer card
-        cluster_card = CardWidget()
-        cluster_card.setStyleSheet(f"background: {colors.PANEL}; border: 1px solid {colors.LINE}; border-radius: 8px;")
-        cluster_lay = QVBoxLayout(cluster_card)
-        cluster_lay.setContentsMargins(16, 14, 16, 16)
-        cluster_lay.setSpacing(10)
-
-        card_title = BodyLabel("Disk Block Cluster Map (64 Blocks)")
-        card_title.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {colors.TEXT};")
-        cluster_lay.addWidget(card_title)
-
-        self.grid_visualizer = DiskBlockGridWidget(self.sim)
-        self.grid_visualizer.block_clicked.connect(self._on_block_clicked)
-        cluster_lay.addWidget(self.grid_visualizer)
-
-        # Block inspector detail bar
-        self.block_info_lbl = BodyLabel("Click any block above to inspect logical mapping & pointers.")
-        self.block_info_lbl.setStyleSheet(
-            f"background: {colors.INSET}; color: {colors.TEXT2}; padding: 6px 12px; border-radius: 4px;"
-        )
-        cluster_lay.addWidget(self.block_info_lbl)
-
-        # Free space bitmap representation
-        bitmap_box = QHBoxLayout()
-        bitmap_box.setSpacing(8)
-        lbl_bm = BodyLabel("Free Space Bitmap (0=Free, 1=Allocated):")
-        lbl_bm.setStyleSheet(f"font-size: 11px; color: {colors.TEXT3}; font-weight: bold;")
-        self.bitmap_display = LineEdit()
-        self.bitmap_display.setReadOnly(True)
-        self.bitmap_display.setStyleSheet(
-            f"background: {colors.INSET}; color: {colors.GOLDEN}; font-family: 'Cascadia Mono'; font-size: 11px;"
-        )
-        bitmap_box.addWidget(lbl_bm)
-        bitmap_box.addWidget(self.bitmap_display, 1)
-        cluster_lay.addLayout(bitmap_box)
-
-        root.addWidget(cluster_card)
-
-        # Middle controls row (File creation & tools)
-        ctrl_card = CardWidget()
-        ctrl_card.setStyleSheet(f"background: {colors.PANEL}; border: 1px solid {colors.LINE}; border-radius: 8px;")
-        ctrl_lay = QHBoxLayout(ctrl_card)
-        ctrl_lay.setContentsMargins(16, 12, 16, 12)
-        ctrl_lay.setSpacing(12)
-
-        # File Name
-        lbl_name = BodyLabel("File Name:")
-        lbl_name.setStyleSheet(f"color: {colors.TEXT};")
-        self.input_name = LineEdit()
-        self.input_name.setPlaceholderText("e.g. document.pdf")
-        self.input_name.setText("app.exe")
-        self.input_name.setFixedWidth(130)
-
-        # Size
-        lbl_size = BodyLabel("Size (Blocks):")
-        lbl_size.setStyleSheet(f"color: {colors.TEXT};")
-        self.spin_size = SpinBox()
-        self.spin_size.setRange(1, 32)
-        self.spin_size.setValue(4)
-        self.spin_size.setFixedWidth(80)
-
-        # Method
-        lbl_method = BodyLabel("Allocation Method:")
-        lbl_method.setStyleSheet(f"color: {colors.TEXT};")
-        self.combo_method = ComboBox()
-        self.combo_method.addItems(["Contiguous", "Linked", "Indexed"])
-        self.combo_method.setFixedWidth(130)
-
-        # Buttons
-        self.btn_allocate = PrimaryPushButton("Allocate File")
-        self.btn_allocate.clicked.connect(self._on_allocate)
-
-        self.btn_defrag = PushButton("Defragment")
-        self.btn_defrag.clicked.connect(self._on_defragment)
-
-        self.btn_preset = PushButton("Load Scenario")
-        self.btn_preset.clicked.connect(self._load_sample_data)
-
-        self.btn_clear = PushButton("Format Disk")
-        self.btn_clear.clicked.connect(self._on_clear_disk)
-
-        ctrl_lay.addWidget(lbl_name)
-        ctrl_lay.addWidget(self.input_name)
-        ctrl_lay.addWidget(lbl_size)
-        ctrl_lay.addWidget(self.spin_size)
-        ctrl_lay.addWidget(lbl_method)
-        ctrl_lay.addWidget(self.combo_method)
-        ctrl_lay.addWidget(self.btn_allocate)
-        ctrl_lay.addSpacing(10)
-        ctrl_lay.addWidget(self.btn_defrag)
-        ctrl_lay.addWidget(self.btn_preset)
-        ctrl_lay.addWidget(self.btn_clear)
-        ctrl_lay.addStretch()
-
-        root.addWidget(ctrl_card)
-
-        # Bottom section: File Directory Table & Event Log
-        tables_lay = QHBoxLayout()
-        tables_lay.setSpacing(16)
-
-        # File Directory Table Card
-        dir_card = CardWidget()
-        dir_card.setStyleSheet(f"background: {colors.PANEL}; border: 1px solid {colors.LINE}; border-radius: 8px;")
-        dir_vbox = QVBoxLayout(dir_card)
-        dir_vbox.setContentsMargins(14, 12, 14, 12)
-        dir_vbox.setSpacing(8)
-
-        dir_title = BodyLabel("File Directory Structure")
-        dir_title.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {colors.TEXT};")
-        dir_vbox.addWidget(dir_title)
-
-        self.dir_table = TableWidget()
-        self.dir_table.setColumnCount(6)
-        self.dir_table.setHorizontalHeaderLabels(["Name", "Size", "Method", "Start/Idx", "Blocks", "Action"])
-        self.dir_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.dir_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeToContents)
-        self.dir_table.setStyleSheet(
-            f"QTableWidget {{ background: {colors.INSET}; gridline-color: {colors.LINE}; border: none; }}"
-            f"QHeaderView::section {{ background: {colors.PANEL}; color: {colors.TEXT2}; font-weight: bold; padding: 4px; border: 1px solid {colors.LINE}; }}"
-        )
-        dir_vbox.addWidget(self.dir_table)
-        tables_lay.addWidget(dir_card, 3)
-
-        # Activity Log Card
-        log_card = CardWidget()
-        log_card.setStyleSheet(f"background: {colors.PANEL}; border: 1px solid {colors.LINE}; border-radius: 8px;")
-        log_vbox = QVBoxLayout(log_card)
-        log_vbox.setContentsMargins(14, 12, 14, 12)
-        log_vbox.setSpacing(8)
-
-        log_title = BodyLabel("Allocation & File System Activity Log")
-        log_title.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {colors.TEXT};")
-        log_vbox.addWidget(log_title)
-
-        self.log_table = TableWidget()
-        self.log_table.setColumnCount(3)
-        self.log_table.setHorizontalHeaderLabels(["Action", "File", "Details"])
-        self.log_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        self.log_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        self.log_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
-        self.log_table.setStyleSheet(
-            f"QTableWidget {{ background: {colors.INSET}; gridline-color: {colors.LINE}; border: none; }}"
-            f"QHeaderView::section {{ background: {colors.PANEL}; color: {colors.TEXT2}; font-weight: bold; padding: 4px; border: 1px solid {colors.LINE}; }}"
-        )
-        log_vbox.addWidget(self.log_table)
-        tables_lay.addWidget(log_card, 2)
-
-        root.addLayout(tables_lay)
-
-        self._refresh_all_views()
-
-    def _load_sample_data(self):
-        """Loads a realistic OS file layout with contiguous, linked, and indexed files."""
-        self.sim = FileSystemSimulator(total_blocks=64)
-        try:
-            # 1. Contiguous kernel image
-            self.sim.allocate("vmlinuz", 6, "Contiguous")
-            # 2. Linked swap file
-            self.sim.allocate("swap.sys", 8, "Linked")
-            # 3. Contiguous user file
-            self.sim.allocate("code.py", 4, "Contiguous")
-            # 4. Indexed database file
-            self.sim.allocate("users.db", 5, "Indexed")
-            # 5. Delete code.py to create intentional hole demonstrating external fragmentation
-            self.sim.delete_file("code.py")
-            # 6. Another linked file
-            self.sim.allocate("log.txt", 4, "Linked")
-        except Exception:
-            pass
-        self._refresh_all_views()
-
-    def _on_allocate(self):
-        name = self.input_name.text().strip()
-        size = self.spin_size.value()
-        method = self.combo_method.currentText()
-
-        if not name:
-            InfoBar.warning("Input Error", "Please provide a valid file name.", parent=self, position=InfoBarPosition.TOP)
+        if not self._total:
+            p.setPen(QColor(T.TEXT3))
+            p.setFont(T.ui_font(13))
+            p.drawText(self.rect(), Qt.AlignCenter, "Run to see the disk")
             return
-
-        try:
-            self.sim.allocate(name, size, method)
-            InfoBar.success("File Allocated", f"Successfully allocated '{name}' ({size} blocks) via {method}.", parent=self, position=InfoBarPosition.TOP)
-            # auto-increment name
-            self.input_name.setText(f"file_{len(self.sim.files) + 1}.dat")
-        except Exception as e:
-            InfoBar.error("Allocation Failed", str(e), parent=self, position=InfoBarPosition.TOP)
-
-        self._refresh_all_views()
-
-    def _on_delete_file(self, name: str):
-        try:
-            self.sim.delete_file(name)
-            InfoBar.success("File Deleted", f"File '{name}' removed and blocks reclaimed.", parent=self, position=InfoBarPosition.TOP)
-        except Exception as e:
-            InfoBar.error("Delete Error", str(e), parent=self, position=InfoBarPosition.TOP)
-        self._refresh_all_views()
-
-    def _on_defragment(self):
-        try:
-            step = self.sim.defragment()
-            InfoBar.success("Disk Defragmented", step.details, parent=self, position=InfoBarPosition.TOP)
-        except Exception as e:
-            InfoBar.error("Defragment Error", str(e), parent=self, position=InfoBarPosition.TOP)
-        self._refresh_all_views()
-
-    def _on_clear_disk(self):
-        self.sim = FileSystemSimulator(total_blocks=64)
-        InfoBar.info("Disk Formatted", "All blocks formatted and reclaimed.", parent=self, position=InfoBarPosition.TOP)
-        self._refresh_all_views()
-
-    def _on_block_clicked(self, block_id: int):
-        snapshot = self.sim.get_disk_blocks_snapshot()
-        if 0 <= block_id < len(snapshot):
-            blk = snapshot[block_id]
-            if blk.file_name is None:
-                self.block_info_lbl.setText(f"Block #{block_id}: [FREE / UNALLOCATED] Status: Available for allocation.")
+        step, cols = self._step, self._cols()
+        p.setFont(T.mono_font(10, medium=False))
+        for b in range(self._total):
+            r, c = divmod(b, cols)
+            rect = QRectF(c * (CELL + GAP) + 0.5, r * (CELL + GAP) + 0.5, CELL - 1, CELL - 1)
+            owner = step.owners[b] if step else None
+            is_index = bool(step) and b in step.index_blocks
+            if owner is None:
+                p.setPen(QPen(QColor(T.LINE), 1))
+                p.setBrush(QColor(T.INSET))
+                text_col = QColor(T.TEXT3)
             else:
-                meta = self.sim.files.get(blk.file_name)
-                method = meta.method if meta else "Unknown"
-                if blk.is_index_block:
-                    pointers = meta.blocks[1:] if meta else ()
-                    self.block_info_lbl.setText(
-                        f"Block #{block_id}: [INDEX BLOCK] File: '{blk.file_name}' ({method}) | "
-                        f"Contains pointers to Data Blocks: {list(pointers)}"
-                    )
-                elif method == "Linked":
-                    nxt_str = f"Block #{blk.next_block}" if blk.next_block is not None else "EOF (End-Of-File)"
-                    self.block_info_lbl.setText(
-                        f"Block #{block_id}: [DATA BLOCK] File: '{blk.file_name}' (Linked) | Next Block Pointer -> {nxt_str}"
-                    )
+                base = QColor(colors.color_for(self._names.index(owner)))
+                if is_index:
+                    base.setAlpha(70)
+                    p.setPen(QPen(QColor(colors.color_for(self._names.index(owner))), 1))
+                    text_col = QColor(T.TEXT)
                 else:
-                    self.block_info_lbl.setText(
-                        f"Block #{block_id}: [DATA BLOCK] File: '{blk.file_name}' ({method}) | Total Size: {meta.size if meta else '?'} blocks."
-                    )
+                    p.setPen(Qt.NoPen)
+                    text_col = QColor(T.ON_AMBER)
+                p.setBrush(base)
+            p.drawRoundedRect(rect, 6, 6)
+            if step and b in step.touched:
+                p.setBrush(Qt.NoBrush)
+                p.setPen(QPen(QColor(T.TEXT), 1.5))
+                p.drawRoundedRect(rect.adjusted(-1.5, -1.5, 1.5, 1.5), 7, 7)
+            p.setPen(text_col)
+            p.drawText(rect, Qt.AlignCenter, "i" if is_index else str(b))
 
-    def _refresh_all_views(self):
-        self.grid_visualizer.set_simulator(self.sim)
 
-        # Update stats
-        metrics = self.sim.get_fragmentation_metrics()
-        self.stat_total.set_value(str(metrics["total_blocks"]))
-        alloc_pct = round((metrics["allocated_blocks"] / metrics["total_blocks"]) * 100)
-        self.stat_allocated.set_value(f"{metrics['allocated_blocks']}")
-        self.stat_allocated.set_subtext(f"{alloc_pct}% in use")
-        self.stat_free.set_value(f"{metrics['free_blocks']}")
-        self.stat_free.set_subtext(f"{metrics['free_holes_count']} free chunks")
-        self.stat_frag.set_value(f"{metrics['external_fragmentation_pct']}%")
-        self.stat_frag.set_subtext(f"Largest hole: {metrics['largest_hole']} blks")
+class FileSystemPage(PageShell):
+    def __init__(self, parent=None):
+        super().__init__("fileSystem", "File system",
+                         "Allocate, delete and read files on a block device and see where "
+                         "each block lands", parent=parent)
+        self.result: FsResult | None = None
+        self.ctrl = PlaybackController(self)
+        self.method = Segmented(METHODS)
+        self.header_row.addWidget(self.method, 0, Qt.AlignBottom)
 
-        # Update bitmap string
-        bitmap_bits = "".join(str(b) for b in self.sim.get_bitmap())
-        # format in 8-bit bytes
-        chunks = [bitmap_bits[i:i+8] for i in range(0, len(bitmap_bits), 8)]
-        self.bitmap_display.setText(" ".join(chunks))
+        self.blocks = SpinField(4, 256, SAMPLE_BLOCKS)
+        self.ops = text_input(SAMPLE_OPS, width=520)
+        self.run_btn = button("Run simulation", "primary", 36)
+        self.reset_btn = button("Reset sample", height=36)
+        inp, il = panel()
+        il.addLayout(inputs_row(field("Disk blocks", self.blocks),
+                                field("Operations: create <path> <blocks>, delete <path>, "
+                                      "read <path>, separated by ;", self.ops)))
+        row = inputs_row(action=self.run_btn)
+        row.insertWidget(0, self.reset_btn)
+        il.addLayout(row)
+        self.content.addWidget(inp)
 
-        # Update directory table
-        self.dir_table.setRowCount(0)
-        for row, (name, meta) in enumerate(self.sim.files.items()):
-            self.dir_table.insertRow(row)
+        self.map = BlockMap()
+        self.legend = QLabel()
+        self.legend.setTextFormat(Qt.RichText)
+        self.legend.setWordWrap(True)
+        self.note = label(METHOD_NOTE[METHODS[0]])
+        self.note.setWordWrap(True)
+        self.verdict = label("Press Run simulation")
+        self.verdict.setWordWrap(True)
+        self.transport = TransportBar(self.ctrl)
+        stage, sl = panel()
+        sl.addWidget(label("Disk blocks", "sectionTitle"))
+        for w in (self.map, self.legend, self.verdict, divider(), self.transport):
+            sl.addWidget(w)
+        sl.addWidget(self.note)
+        self.content.addWidget(stage)
 
-            # Name with color badge
-            item_name = QTableWidgetItem(name)
-            item_name.setForeground(QColor(meta.color))
-            self.dir_table.setItem(row, 0, item_name)
+        self.fig = {k: Figure(t) for k, t in (
+            ("utilization", "Disk in use"), ("external_fragmentation", "External fragmentation"),
+            ("largest_free_run", "Largest free run"), ("overhead_blocks", "Index blocks"),
+            ("avg_head_jumps", "Head jumps per read"))}
+        figs, fl = panel()
+        fl.addWidget(FigureGrid(list(self.fig.values())))
+        self.content.addWidget(figs)
 
-            self.dir_table.setItem(row, 1, QTableWidgetItem(f"{meta.size} blk"))
-            self.dir_table.setItem(row, 2, QTableWidgetItem(meta.method))
+        self.files = make_table(["File", "Blocks", "Extents"],
+                                [Qt.AlignLeft, Qt.AlignLeft, Qt.AlignRight])
+        self.tree = QLabel()
+        self.tree.setFont(T.mono_font(13, medium=False))
+        self.tree.setTextFormat(Qt.RichText)
+        self.tree.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        tree_box = QWidget()
+        QVBoxLayout(tree_box).setContentsMargins(0, 0, 0, 0)
+        tree_box.layout().addWidget(self.tree)
+        blocks = [self._block("Files at this step", self.files),
+                  self._block("Directory tree", tree_box)]
+        self.content.addWidget(ResponsiveGrid(blocks, min_item_width=300, align_top=True))
+        self.content.addStretch()
 
-            start_idx = str(meta.index_block) if meta.method == "Indexed" else str(meta.start_block)
-            self.dir_table.setItem(row, 3, QTableWidgetItem(start_idx))
+        self.method.currentIndexChanged.connect(self._on_method)
+        self.run_btn.clicked.connect(self.run)
+        self.reset_btn.clicked.connect(self._reset)
+        self.ctrl.step_changed.connect(self._show_step)
+        self._names: list[str] = []
 
-            blks_str = ", ".join(map(str, meta.blocks))
-            self.dir_table.setItem(row, 4, QTableWidgetItem(blks_str))
+    @staticmethod
+    def _block(title: str, body: QWidget) -> QWidget:
+        frame, lay = panel()
+        frame.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        lay.addWidget(label(title, "sectionTitle"))
+        lay.addWidget(body)
+        return frame
 
-            # Delete button
-            btn_del = PushButton("Delete")
-            btn_del.setFixedSize(60, 26)
-            btn_del.clicked.connect(lambda _, n=name: self._on_delete_file(n))
-            self.dir_table.setCellWidget(row, 5, btn_del)
+    def _error(self, msg: str) -> None:
+        InfoBar.error("Invalid input", msg, duration=4000,
+                      position=InfoBarPosition.TOP, parent=self.window())
 
-        # Update activity log
-        self.log_table.setRowCount(0)
-        for row, step in enumerate(reversed(self.sim.history[-20:])):
-            self.log_table.insertRow(row)
-            act_item = QTableWidgetItem(step.action)
-            if step.action == "ALLOCATE":
-                act_item.setForeground(QColor(colors.SUCCESS))
-            elif step.action == "DELETE":
-                act_item.setForeground(QColor(colors.ERROR))
-            else:
-                act_item.setForeground(QColor(colors.GOLDEN))
-            self.log_table.setItem(row, 0, act_item)
-            self.log_table.setItem(row, 1, QTableWidgetItem(step.file_name))
-            self.log_table.setItem(row, 2, QTableWidgetItem(step.details))
+    def _on_method(self, i: int) -> None:
+        self.note.setText(METHOD_NOTE[METHODS[i]])
+        self.result = None
+        self.ctrl.reset()
+        self.transport.set_total(0)
+        self.map.set_layout(0, [])
+        self.legend.setText("")
+        self.verdict.setText("Press Run simulation")
+        for f in self.fig.values():
+            f.set("-")
+        self.files.setRowCount(0)
+        fit_table(self.files)
+        self.tree.setText("")
+
+    def _reset(self) -> None:
+        self.ops.setText(SAMPLE_OPS)
+        self.blocks.setValue(SAMPLE_BLOCKS)
+        self.method.setCurrentIndex(0)
+        self._on_method(0)
+
+    def run(self) -> None:
+        try:
+            ops = parse_ops(self.ops.text())
+            t0 = time.perf_counter()
+            res = simulate_fs(self.method.currentText(), self.blocks.value(), ops)
+            ms = (time.perf_counter() - t0) * 1000
+        except ValueError as e:
+            self._error(str(e))
+            return
+        self.result = res
+        self._names = list(dict.fromkeys(n for k, n, _ in ops if k == "create"))
+        get_history().record(
+            "File System", res.method,
+            {"blocks": res.total_blocks, "operations": [list(o) for o in ops]},
+            res.metrics, ms)
+        m = res.metrics
+        self.fig["utilization"].set(f"{m['utilization']:.1f}", "%")
+        self.fig["external_fragmentation"].set(f"{m['external_fragmentation']:.1f}", "%")
+        self.fig["largest_free_run"].set(f"{m['largest_free_run']:.0f}", "blocks")
+        self.fig["overhead_blocks"].set(f"{m['overhead_blocks']:.0f}", "blocks")
+        self.fig["avg_head_jumps"].set(f"{m['avg_head_jumps']:.1f}")
+        self.map.set_layout(res.total_blocks, self._names)
+        self.legend.setText(self._legend_html())
+        self.transport.set_total(len(res.steps) + 1)
+        self.ctrl.load(len(res.steps) + 1)          # step 0 = empty disk
+        self._show_step(0)
+
+    def _legend_html(self) -> str:
+        parts = [f'<span style="color:{colors.color_for(i)}">&#9632;</span> '
+                 f'<span style="color:{T.TEXT2}">{escape(n)}</span>'
+                 for i, n in enumerate(self._names)]
+        parts.append(f'<span style="color:{T.TEXT3}">i = index block, outline = touched by '
+                     f'this step</span>')
+        return "&nbsp;&nbsp;&nbsp;".join(parts)
+
+    def _show_step(self, i: int) -> None:
+        res = self.result
+        if not res:
+            return
+        if i == 0:
+            self.map.set_step(None)
+            self.verdict.setText("Empty disk. Step forward to apply the first operation")
+            self._fill_files(())
+            return
+        s = res.steps[i - 1]
+        self.map.set_step(s)
+        colour = T.SUCCESS if s.ok else T.ERROR
+        self.verdict.setText(f'<span style="color:{colour}">{"OK" if s.ok else "Failed"}</span>'
+                             f'&nbsp;&nbsp;<span style="font-family:monospace">'
+                             f'{escape(s.op)}</span>&nbsp;&nbsp;{escape(s.note)}')
+        self.verdict.setTextFormat(Qt.RichText)
+        self._fill_files(s.files)
+
+    def _fill_files(self, files) -> None:
+        self.files.setRowCount(len(files))
+        for r, f in enumerate(files):
+            span = format_blocks(list(f.blocks))
+            if f.index_blocks:
+                span += f" + index {format_blocks(list(f.index_blocks))}"
+            for c, v in enumerate((f.name, span, f.extents)):
+                self.files.setItem(r, c, table_item(v, Qt.AlignRight if c == 2 else Qt.AlignLeft))
+        fit_table(self.files)
+        rows = build_tree([f.name for f in files]) if files else []
+        html = "<br>".join(
+            f'<span style="color:{T.TEXT if is_dir else T.TEXT2}">'
+            f'{"&nbsp;" * (4 * depth)}{escape(name)}</span>' for depth, name, is_dir in rows)
+        self.tree.setText(html or f'<span style="color:{T.TEXT3}">No files</span>')

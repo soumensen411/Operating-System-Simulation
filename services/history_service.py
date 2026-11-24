@@ -49,6 +49,19 @@ class HistoryService:
                          "WHERE created_at >= datetime('now', 'localtime', ?) "
                          "GROUP BY d ORDER BY d", (f"-{days} days",))
 
+    def today_count(self) -> int:
+        return self._all("SELECT COUNT(*) FROM simulations "
+                         "WHERE date(created_at) = date('now', 'localtime')")[0][0]
+
+    def min_exec_ms(self) -> float:
+        return self._all("SELECT MIN(exec_ms) FROM simulations")[0][0] or 0.0
+
+    def recent_runs(self, limit: int = 60) -> list[tuple[str, str, float, str]]:
+        """Newest ``limit`` runs, oldest first: (module, algorithm, exec_ms, created_at)."""
+        rows = self._all("SELECT module, algorithm, exec_ms, created_at FROM simulations "
+                         "ORDER BY id DESC LIMIT ?", (limit,))
+        return rows[::-1]
+
     def exec_times(self, limit: int = 30) -> list[float]:
         rows = self._all("SELECT exec_ms FROM simulations ORDER BY id DESC LIMIT ?", (limit,))
         return [r[0] for r in reversed(rows)]

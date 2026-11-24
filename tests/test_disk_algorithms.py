@@ -207,7 +207,7 @@ class TestStepStructure:
 class TestSimulateDisk:
     def test_unknown_algorithm_raises(self) -> None:
         with pytest.raises(ValueError, match="Unknown algorithm"):
-            simulate_disk(REQUESTS, HEAD, "CLOOK")
+            simulate_disk(REQUESTS, HEAD, "NOPE")
 
     def test_empty_requests_raises(self) -> None:
         with pytest.raises(ValueError, match="At least one request"):
@@ -219,3 +219,24 @@ class TestSimulateDisk:
         assert result.sequence == [100]
         assert result.total_seek == abs(HEAD - 100)
         assert len(result.steps) == 1
+
+
+# ── C-SCAN and C-LOOK ─────────────────────────────────────────────────────
+
+class TestCircular:
+    def test_cscan_textbook_total(self) -> None:
+        r = simulate_disk(REQUESTS, HEAD, "C-SCAN", disk_size=DISK_SIZE)
+        assert r.sequence == [65, 67, 98, 122, 124, 183, 199, 0, 14, 37]
+        assert r.total_seek == 382
+
+    def test_clook_textbook_total(self) -> None:
+        r = simulate_disk(REQUESTS, HEAD, "C-LOOK", disk_size=DISK_SIZE)
+        assert r.sequence == [65, 67, 98, 122, 124, 183, 14, 37]
+        assert r.total_seek == 322
+
+    @pytest.mark.parametrize("algo", ["C-SCAN", "C-LOOK"])
+    @pytest.mark.parametrize("direction", ["right", "left"])
+    def test_every_request_is_served_once(self, algo: str, direction: str) -> None:
+        r = simulate_disk(REQUESTS, HEAD, algo, direction=direction, disk_size=DISK_SIZE)
+        assert sorted(t for t in r.sequence if t in REQUESTS) == sorted(REQUESTS)
+        assert r.total_seek == sum(r.seek_distances)

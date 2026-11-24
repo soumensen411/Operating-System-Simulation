@@ -1,449 +1,339 @@
-"""Algorithm Comparison Page:
-Side-by-side benchmarking of CPU scheduling, Page replacement,
-and Disk scheduling algorithms with comparative metrics and visual bar charts.
-"""
+"""Algorithm comparison page: run every algorithm of a module on one input and rank them."""
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+import time
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
-    QFrame,
+    QFileDialog,
     QHBoxLayout,
-    QHeaderView,
-    QLabel,
-    QTableWidget,
+    QSizePolicy,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
-from qfluentwidgets import (
-    BodyLabel,
-    CardWidget,
-    ComboBox,
-    InfoBar,
-    InfoBarPosition,
-    LineEdit,
-    Pivot,
-    PrimaryPushButton,
-    PushButton,
-    SubtitleLabel,
-    TableWidget,
+from qfluentwidgets import InfoBar, InfoBarPosition
+
+from core.models import Process
+from services.comparison_service import (
+    Comparison,
+    compare_cpu,
+    compare_disk,
+    compare_pages,
+)
+from services.export_service import export_comparison
+from services.history_service import get_history
+from styles import design as T
+from ui.components.form import field, inputs_row, ints
+from ui.components.page_shell import PageShell
+from ui.components.segmented import Segmented
+from ui.components.spin_field import SpinField
+from ui.components.widgets import (
+    button,
+    fit_table,
+    label,
+    make_table,
+    panel,
+    table_item,
+    text_input,
 )
 
-from algorithms.cpu_scheduling.engine import simulate as simulate_cpu
-from algorithms.disk import ALGORITHMS as DISK_ALGOS, simulate_disk
-from algorithms.memory.page_replacement import ALGORITHMS as PAGE_ALGOS, simulate_pages
-from core.models import Process
-from styles import colors
-from ui.components.spin_box import SpinBox
-from ui.components.stat_card import StatCard
+TABS = ("CPU scheduling", "Page replacement", "Disk head movement")
+SAMPLE_PROCS = "P1 0 7 2; P2 2 4 1; P3 4 1 3; P4 5 4 2; P5 6 3 1"
+SAMPLE_REFS = "7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1"
+SAMPLE_DISK = "98 183 37 122 14 124 65 67"
+ROW_H = 34
 
 
-class ComparisonBarChart(QWidget):
-    """Custom high-contrast bar chart rendered with solid styling."""
+class RankBars(QWidget):
+    """One horizontal bar per algorithm, best first. The best value is amber."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumHeight(240)
-        self.data: list[tuple[str, float, str]] = []  # (label, value, color)
-        self.metric_name: str = "Metric"
+        self._rows: list[tuple[str, float, str, bool]] = []
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setFixedHeight(ROW_H)
 
-    def set_data(self, data: list[tuple[str, float, str]], metric_name: str):
-        self.data = data
-        self.metric_name = metric_name
+    def set_rows(self, rows: list[tuple[str, float, str, bool]]) -> None:
+        self._rows = rows
+        self.setFixedHeight(max(1, len(rows)) * ROW_H)
         self.update()
 
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-
-        w, h = self.width(), self.height()
-        p.fillRect(self.rect(), QColor(colors.PANEL))
-
-        if not self.data:
-            p.setPen(QColor(colors.TEXT3))
-            p.setFont(QFont("Segoe UI", 11))
-            p.drawText(self.rect(), Qt.AlignCenter, "No comparison data available.")
+        if not self._rows:
             return
-
-        pad_left, pad_right = 60, 30
-        pad_top, pad_bottom = 35, 45
-        chart_w = w - pad_left - pad_right
-        chart_h = h - pad_top - pad_bottom
-
-        # Chart Title
-        p.setPen(QColor(colors.TEXT2))
-        p.setFont(QFont("Segoe UI", 10, QFont.Bold))
-        p.drawText(pad_left, 22, f"Comparative Benchmark: {self.metric_name} (Lower is better)")
-
-        # Find max value for scaling
-        max_val = max(v for _, v, _ in self.data)
-        if max_val <= 0:
-            max_val = 1.0
-
-        n = len(self.data)
-        bar_gap = 14
-        bar_w = min(60.0, (chart_w - (n - 1) * bar_gap) / n)
-        total_bars_w = n * bar_w + (n - 1) * bar_gap
-        start_x = pad_left + (chart_w - total_bars_w) / 2
-
-        # Draw baseline
-        p.setPen(QPen(QColor(colors.LINE), 1.5))
-        p.drawLine(pad_left - 10, h - pad_bottom, w - pad_right + 10, h - pad_bottom)
-
-        font_label = QFont("Segoe UI", 9)
-        font_val = QFont("Cascadia Mono", 9, QFont.Bold)
-
-        for i, (label, val, bar_color) in enumerate(self.data):
-            bx = start_x + i * (bar_w + bar_gap)
-            bh = (val / max_val) * (chart_h - 20)
-            by = (h - pad_bottom) - bh
-
-            # Bar fill
-            bar_rect = QRectF(bx, by, bar_w, bh)
-            p.setPen(QPen(QColor(bar_color).lighter(120), 1))
-            p.setBrush(QColor(bar_color))
-            p.drawRoundedRect(bar_rect, 4, 4)
-
-            # Value text on top
-            p.setPen(QColor(colors.TEXT))
-            p.setFont(font_val)
-            val_str = f"{val:.1f}" if isinstance(val, float) else str(val)
-            p.drawText(QRectF(bx - 10, by - 20, bar_w + 20, 18), Qt.AlignCenter, val_str)
-
-            # Label under baseline
-            p.setPen(QColor(colors.TEXT2))
-            p.setFont(font_label)
-            p.drawText(QRectF(bx - 15, h - pad_bottom + 6, bar_w + 30, 24), Qt.AlignCenter, label)
+        top = max(v for _, v, _, _ in self._rows) or 1.0
+        name_w, val_w = 120, 96
+        track_w = max(40, self.width() - name_w - val_w - 24)
+        for i, (name, value, text, best) in enumerate(self._rows):
+            y = i * ROW_H
+            p.setFont(T.ui_font(13, medium=best))
+            p.setPen(QColor(T.TEXT if best else T.TEXT2))
+            p.drawText(QRectF(0, y, name_w, ROW_H), Qt.AlignVCenter | Qt.AlignLeft, name)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(T.INSET))
+            p.drawRoundedRect(QRectF(name_w, y + 10, track_w, 14), 7, 7)
+            bar = QColor(T.AMBER) if best else QColor(T.TEXT2)
+            if not best:
+                bar.setAlpha(110)
+            p.setBrush(bar)
+            p.drawRoundedRect(QRectF(name_w, y + 10, max(10.0, track_w * value / top), 14), 7, 7)
+            p.setFont(T.mono_font(13))
+            p.setPen(QColor(T.AMBER if best else T.TEXT))
+            p.drawText(QRectF(name_w + track_w + 12, y, val_w, ROW_H),
+                       Qt.AlignVCenter | Qt.AlignRight, text)
 
 
-class AlgorithmComparisonPage(QWidget):
-    """Complete OS Algorithm Comparison & Benchmarking Interface."""
+class ComparisonView(QWidget):
+    """Metric picker, ranked bars, full table and CSV export for one Comparison."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setObjectName("algorithm_comparison")
-        self._init_ui()
-        self._run_cpu_comparison()
+        self.comparison: Comparison | None = None
+        self._labels: list[str] = []
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(16)
+        self.metric = Segmented([], max_per_row=6)
+        self.bars = RankBars()
+        self.hint = label("", "caption")
+        self.export_btn = button("Export CSV", height=32)
+        top, tl = panel()
+        head = QHBoxLayout()
+        head.addWidget(label("Ranking", "sectionTitle"))
+        head.addStretch()
+        head.addWidget(self.export_btn)
+        tl.addLayout(head)
+        for w in (self.metric, self.bars, self.hint):
+            tl.addWidget(w)
+        lay.addWidget(top)
 
-    def _init_ui(self):
-        root = QVBoxLayout(self)
-        root.setContentsMargins(24, 20, 24, 24)
-        root.setSpacing(16)
+        self.table = make_table(["Algorithm"])
+        tbl, bl = panel()
+        bl.addWidget(label("All metrics", "sectionTitle"))
+        bl.addWidget(self.table)
+        bl.addWidget(label("Amber marks the best value in each column. Ties share it",
+                           "caption"))
+        lay.addWidget(tbl)
+        self.metric.currentIndexChanged.connect(self._draw_bars)
+        self.export_btn.clicked.connect(self._export)
 
-        # Header
-        header = QVBoxLayout()
-        header.setSpacing(4)
-        title = SubtitleLabel("Algorithm Performance Comparison")
-        title.setStyleSheet(f"font-size: 20px; font-weight: bold; color: {colors.TEXT};")
-        subtitle = BodyLabel(
-            "Benchmark and compare OS algorithms side-by-side under identical workloads "
-            "with quantitative metrics, best-performer analysis, and visual charts."
-        )
-        subtitle.setStyleSheet(f"color: {colors.TEXT2};")
-        header.addWidget(title)
-        header.addWidget(subtitle)
-        root.addLayout(header)
+    def set_comparison(self, c: Comparison) -> None:
+        keep = self.metric.currentIndex()
+        labels = [col.label for col in c.columns]
+        if labels != self._labels:
+            self.metric.blockSignals(True)
+            self.metric.clear()
+            self.metric.addItems(labels)
+            self.metric.blockSignals(False)
+            self._labels, keep = labels, 0
+        self.comparison = c
+        self.metric.setCurrentIndex(max(0, keep))
+        self._fill_table(c)
+        self._draw_bars()
 
-        # Mode Pivot selector
-        self.pivot = Pivot(self)
-        self.pivot.addItem("cpu", "CPU Scheduling Benchmark", lambda: self._switch_benchmark(0))
-        self.pivot.addItem("page", "Page Replacement Benchmark", lambda: self._switch_benchmark(1))
-        self.pivot.addItem("disk", "Disk Scheduling Benchmark", lambda: self._switch_benchmark(2))
-        self.pivot.setCurrentItem("cpu")
-        root.addWidget(self.pivot)
+    @staticmethod
+    def _winners(c: Comparison, key: str) -> set[str]:
+        """Best algorithms for a column; none when every algorithm ties."""
+        best = c.best(key)
+        return set() if len(best) == len(c.rows) else best
 
-        # KPI highlight cards
-        self.stats_lay = QHBoxLayout()
-        self.stats_lay.setSpacing(12)
-        self.stat_best = StatCard("TOP PERFORMER", "-", "Lowest waiting time", color=colors.GOLDEN)
-        self.stat_min_val = StatCard("OPTIMAL SCORE", "-", "Average Waiting", color=colors.SUCCESS)
-        self.stat_spread = StatCard("LATENCY SPREAD", "-", "Max - Min gap", color=colors.TEXT2)
-        self.stats_lay.addWidget(self.stat_best)
-        self.stats_lay.addWidget(self.stat_min_val)
-        self.stats_lay.addWidget(self.stat_spread)
-        root.addLayout(self.stats_lay)
+    def _fill_table(self, c: Comparison) -> None:
+        cols = c.columns
+        t = self.table
+        t.setColumnCount(len(cols) + 1)
+        for k, name in enumerate(["Algorithm"] + [x.label for x in cols]):
+            item = QTableWidgetItem(name)
+            item.setTextAlignment((Qt.AlignLeft if k == 0 else Qt.AlignRight) | Qt.AlignVCenter)
+            t.setHorizontalHeaderItem(k, item)
+        t.setRowCount(len(c.rows))
+        best = {col.key: self._winners(c, col.key) for col in cols}
+        for r, (name, vals) in enumerate(c.rows):
+            t.setItem(r, 0, table_item(name, Qt.AlignLeft, mono=False))
+            for k, col in enumerate(cols, start=1):
+                it = table_item(f"{vals[col.key]:.{col.decimals}f}")
+                if name in best[col.key]:
+                    it.setForeground(QColor(T.AMBER))
+                t.setItem(r, k, it)
+        fit_table(t)
 
-        # Workload Input Card
-        self.input_card = CardWidget()
-        self.input_card.setStyleSheet(f"background: {colors.PANEL}; border: 1px solid {colors.LINE}; border-radius: 8px;")
-        self.input_lay = QHBoxLayout(self.input_card)
-        self.input_lay.setContentsMargins(16, 12, 16, 12)
-        self.input_lay.setSpacing(12)
+    def _draw_bars(self, *_args) -> None:
+        c = self.comparison
+        if not c:
+            return
+        col = c.columns[max(0, self.metric.currentIndex())]
+        ordered = sorted(c.rows, key=lambda r: r[1][col.key], reverse=not col.lower_is_better)
+        best = self._winners(c, col.key)
+        self.bars.set_rows([(n, v[col.key], f"{v[col.key]:.{col.decimals}f}", n in best)
+                            for n, v in ordered])
+        self.hint.setText("Lower is better" if col.lower_is_better else "Higher is better")
 
-        self.lbl_workload = BodyLabel("Workload Input:")
-        self.lbl_workload.setStyleSheet(f"color: {colors.TEXT};")
-        self.input_workload = LineEdit()
-        self.input_workload.setStyleSheet(f"background: {colors.INSET}; color: {colors.TEXT}; font-family: 'Cascadia Mono';")
-        self.input_workload.setText("P1:0:8:3, P2:1:4:1, P3:2:9:4, P4:3:5:2")
-        self.input_workload.setPlaceholderText("Format: PID:Arrival:Burst:Priority, ...")
-
-        self.btn_run = PrimaryPushButton("Run Benchmark")
-        self.btn_run.clicked.connect(self._on_run_clicked)
-
-        self.btn_sample = PushButton("Load Sample")
-        self.btn_sample.clicked.connect(self._load_sample_workload)
-
-        self.input_lay.addWidget(self.lbl_workload)
-        self.input_lay.addWidget(self.input_workload, 1)
-        self.input_lay.addWidget(self.btn_run)
-        self.input_lay.addWidget(self.btn_sample)
-        root.addWidget(self.input_card)
-
-        # Main Comparison Visualizer Card (Bar chart)
-        chart_card = CardWidget()
-        chart_card.setStyleSheet(f"background: {colors.PANEL}; border: 1px solid {colors.LINE}; border-radius: 8px;")
-        chart_lay = QVBoxLayout(chart_card)
-        chart_lay.setContentsMargins(16, 14, 16, 16)
-        chart_lay.setSpacing(10)
-
-        self.chart = ComparisonBarChart()
-        chart_lay.addWidget(self.chart)
-        root.addWidget(chart_card)
-
-        # Detailed Metrics Comparison Table
-        table_card = CardWidget()
-        table_card.setStyleSheet(f"background: {colors.PANEL}; border: 1px solid {colors.LINE}; border-radius: 8px;")
-        t_lay = QVBoxLayout(table_card)
-        t_lay.setContentsMargins(16, 14, 16, 16)
-        t_lay.setSpacing(10)
-
-        tbl_title = BodyLabel("Comprehensive Side-by-Side Evaluation Matrix")
-        tbl_title.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {colors.TEXT};")
-        t_lay.addWidget(tbl_title)
-
-        self.table = TableWidget()
-        self.table.setStyleSheet(
-            f"QTableWidget {{ background: {colors.INSET}; gridline-color: {colors.LINE}; border: none; font-family: 'Cascadia Mono'; font-size: 12px; }}"
-            f"QHeaderView::section {{ background: {colors.PANEL}; color: {colors.TEXT2}; font-weight: bold; padding: 6px; border: 1px solid {colors.LINE}; }}"
-        )
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        t_lay.addWidget(self.table)
-        root.addWidget(table_card)
-
-        self._current_mode = 0  # 0: CPU, 1: Page, 2: Disk
-
-    def _switch_benchmark(self, mode: int):
-        self._current_mode = mode
-        if mode == 0:
-            self.lbl_workload.setText("Processes (PID:Arrival:Burst:Priority):")
-            self.input_workload.setText("P1:0:8:3, P2:1:4:1, P3:2:9:4, P4:3:5:2")
-            self._run_cpu_comparison()
-        elif mode == 1:
-            self.lbl_workload.setText("Page Reference String (Frames=3):")
-            self.input_workload.setText("7, 0, 1, 2, 0, 3, 0, 4, 2, 3, 0, 3, 2, 1, 2, 0, 1, 7, 0, 1")
-            self._run_page_comparison()
-        else:
-            self.lbl_workload.setText("Disk Request Tracks (Head=53):")
-            self.input_workload.setText("98, 183, 37, 122, 14, 124, 65, 67")
-            self._run_disk_comparison()
-
-    def _load_sample_workload(self):
-        if self._current_mode == 0:
-            self.input_workload.setText("P1:0:5:2, P2:1:3:1, P3:2:8:4, P4:3:6:3")
-            self._run_cpu_comparison()
-        elif self._current_mode == 1:
-            self.input_workload.setText("1, 2, 3, 4, 2, 1, 5, 6, 2, 1, 2, 3, 7, 6, 3, 2, 1, 2, 3, 6")
-            self._run_page_comparison()
-        else:
-            self.input_workload.setText("82, 170, 43, 140, 24, 16, 190")
-            self._run_disk_comparison()
-
-    def _on_run_clicked(self):
-        if self._current_mode == 0:
-            self._run_cpu_comparison()
-        elif self._current_mode == 1:
-            self._run_page_comparison()
-        else:
-            self._run_disk_comparison()
-
-    def _run_cpu_comparison(self):
-        raw = self.input_workload.text().strip()
-        procs: list[Process] = []
+    def _export(self) -> None:
+        if not self.comparison:
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export comparison", f"{self.comparison.title.lower().replace(' ', '_')}.csv",
+            "CSV files (*.csv)")
+        if not path:
+            return
         try:
-            for item in raw.split(","):
-                parts = [p.strip() for p in item.split(":")]
-                if len(parts) >= 3:
-                    pid = parts[0]
-                    arr = int(parts[1])
-                    bst = int(parts[2])
-                    prio = int(parts[3]) if len(parts) > 3 else 0
-                    procs.append(Process(pid, arr, bst, prio))
-            if not procs:
-                raise ValueError("No valid processes specified.")
-        except Exception as e:
-            InfoBar.error("Input Parse Error", str(e), parent=self, position=InfoBarPosition.TOP)
+            export_comparison(path, self.comparison)
+        except OSError as e:
+            InfoBar.error("Export failed", str(e), duration=4000,
+                          position=InfoBarPosition.TOP, parent=self.window())
             return
+        InfoBar.success("Exported", path, duration=3000,
+                        position=InfoBarPosition.TOP, parent=self.window())
 
-        algos = ["FCFS", "SJF", "SRTF", "RR", "Priority"]
-        results = []
-        chart_bars = []
-        palette = [colors.GOLDEN, colors.SUCCESS, "#4A90E2", "#9B51E0", "#E2574A"]
 
-        for i, algo in enumerate(algos):
-            try:
-                res = simulate_cpu(procs, algo, quantum=2)
-                results.append((algo, res))
-                chart_bars.append((algo, res.metrics["avg_waiting"], palette[i % len(palette)]))
-            except Exception:
-                pass
-
-        if not results:
-            return
-
-        # Update stats
-        best_algo, best_res = min(results, key=lambda x: x[1].metrics["avg_waiting"])
-        worst_algo, worst_res = max(results, key=lambda x: x[1].metrics["avg_waiting"])
-        min_wt = best_res.metrics["avg_waiting"]
-        spread = worst_res.metrics["avg_waiting"] - min_wt
-
-        self.stat_best.set_value(best_algo)
-        self.stat_best.set_subtext("Lowest waiting time")
-        self.stat_min_val.set_value(f"{min_wt:.2f} ms")
-        self.stat_min_val.set_subtext("Average Waiting Time")
-        self.stat_spread.set_value(f"{spread:.2f} ms")
-        self.stat_spread.set_subtext("Worst vs Best delta")
-
-        self.chart.set_data(chart_bars, "Average Waiting Time (ms)")
-
-        # Populate table
-        self.table.setColumnCount(6)
-        self.table.setHorizontalHeaderLabels([
-            "Algorithm", "Avg Waiting", "Avg Turnaround", "Avg Response", "Context Switches", "CPU Util %"
-        ])
-        self.table.setRowCount(len(results))
-        for r, (algo, res) in enumerate(results):
-            m = res.metrics
-            is_best = (algo == best_algo)
-
-            item_algo = QTableWidgetItem(f"★ {algo}" if is_best else algo)
-            item_algo.setForeground(QColor(colors.GOLDEN if is_best else colors.TEXT))
-            self.table.setItem(r, 0, item_algo)
-
-            item_wt = QTableWidgetItem(f"{m['avg_waiting']:.2f} ms")
-            if is_best:
-                item_wt.setForeground(QColor(colors.SUCCESS))
-            self.table.setItem(r, 1, item_wt)
-
-            self.table.setItem(r, 2, QTableWidgetItem(f"{m['avg_turnaround']:.2f} ms"))
-            self.table.setItem(r, 3, QTableWidgetItem(f"{m['avg_response']:.2f} ms"))
-            self.table.setItem(r, 4, QTableWidgetItem(str(len(res.steps))))
-            self.table.setItem(r, 5, QTableWidgetItem(f"{m['cpu_utilization']:.1f}%"))
-
-    def _run_page_comparison(self):
-        raw = self.input_workload.text().strip()
+def parse_processes(text: str) -> list[Process]:
+    procs = []
+    for raw in text.replace(",", " ").split(";"):
+        parts = raw.split()
+        if not parts:
+            continue
+        if len(parts) != 4:
+            raise ValueError(f"'{raw.strip()}': use <name> <arrival> <burst> <priority>")
         try:
-            refs = [int(x.strip()) for x in raw.split(",") if x.strip()]
-            if not refs:
-                raise ValueError("Empty reference string.")
-        except Exception as e:
-            InfoBar.error("Input Parse Error", str(e), parent=self, position=InfoBarPosition.TOP)
-            return
+            arrival, burst, prio = (int(x) for x in parts[1:])
+        except ValueError:
+            raise ValueError(f"'{raw.strip()}': arrival, burst and priority must be whole "
+                             "numbers") from None
+        if burst < 1 or arrival < 0:
+            raise ValueError(f"'{raw.strip()}': burst must be at least 1, arrival at least 0")
+        procs.append(Process(parts[0], arrival, burst, prio))
+    if not procs:
+        raise ValueError("Enter at least one process")
+    return procs
 
-        algos = ["FIFO", "LRU", "Optimal"]
-        results = []
-        chart_bars = []
-        palette = [colors.GOLDEN, colors.SUCCESS, "#4A90E2"]
 
-        for i, algo in enumerate(algos):
-            try:
-                res = simulate_pages(refs, frames=3, algo=algo)
-                results.append((algo, res))
-                chart_bars.append((algo, float(res.faults), palette[i % len(palette)]))
-            except Exception:
-                pass
+class AlgorithmComparisonPage(PageShell):
+    def __init__(self, parent=None):
+        super().__init__("algorithmComparison", "Algorithm comparison",
+                         "Run every algorithm of a module on the same input and rank them",
+                         parent=parent)
+        self.tabs = Segmented(TABS)
+        self.header_row.addWidget(self.tabs, 0, Qt.AlignBottom)
+        self.panes = [self._cpu_pane(), self._page_pane(), self._disk_pane()]
+        for pane in self.panes:
+            self.content.addWidget(pane)
+        self.content.addStretch()
+        self.tabs.currentIndexChanged.connect(self._switch)
+        self._switch(0)
+        self.run_cpu(record=False)
+        self.run_pages(record=False)
+        self.run_disk(record=False)
 
-        if not results:
-            return
+    def _switch(self, i: int) -> None:
+        for k, pane in enumerate(self.panes):
+            pane.setVisible(k == i)
 
-        best_algo, best_res = min(results, key=lambda x: x[1].faults)
-        worst_algo, worst_res = max(results, key=lambda x: x[1].faults)
-        spread = worst_res.faults - best_res.faults
+    def _error(self, msg: str) -> None:
+        InfoBar.error("Invalid input", msg, duration=4000,
+                      position=InfoBarPosition.TOP, parent=self.window())
 
-        self.stat_best.set_value(best_algo)
-        self.stat_best.set_subtext("Fewest page faults")
-        self.stat_min_val.set_value(f"{best_res.faults} Faults")
-        self.stat_min_val.set_subtext(f"{best_res.hit_ratio:.1f}% Hit Ratio")
-        self.stat_spread.set_value(f"{spread} Faults")
-        self.stat_spread.set_subtext("Fault reduction spread")
+    @staticmethod
+    def _pane(inputs: QWidget, view: ComparisonView) -> QWidget:
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(16)
+        lay.addWidget(inputs)
+        lay.addWidget(view)
+        return box
 
-        self.chart.set_data(chart_bars, "Total Page Faults")
+    def _record(self, algorithm: str, inputs: dict, c: Comparison, ms: float) -> None:
+        get_history().record("Algorithm Comparison", algorithm, inputs,
+                             {"algorithms": float(len(c.rows))}, ms)
 
-        self.table.setColumnCount(5)
-        self.table.setHorizontalHeaderLabels([
-            "Algorithm", "Page Faults", "Page Hits", "Hit Ratio %", "Fault Ratio %"
-        ])
-        self.table.setRowCount(len(results))
-        for r, (algo, res) in enumerate(results):
-            is_best = (algo == best_algo)
-            item_algo = QTableWidgetItem(f"★ {algo}" if is_best else algo)
-            item_algo.setForeground(QColor(colors.GOLDEN if is_best else colors.TEXT))
-            self.table.setItem(r, 0, item_algo)
+    # CPU
+    def _cpu_pane(self) -> QWidget:
+        self.cpu_procs = text_input(SAMPLE_PROCS, width=520)
+        self.cpu_q = SpinField(1, 50, 2)
+        self.cpu_btn = button("Compare", "primary", 36)
+        self.cpu_view = ComparisonView()
+        inp, il = panel()
+        il.addLayout(inputs_row(
+            field("Processes: <name> <arrival> <burst> <priority>, separated by ;",
+                  self.cpu_procs),
+            field("Round Robin quantum", self.cpu_q), action=self.cpu_btn))
+        self.cpu_btn.clicked.connect(self.run_cpu)
+        return self._pane(inp, self.cpu_view)
 
-            item_f = QTableWidgetItem(str(res.faults))
-            if is_best:
-                item_f.setForeground(QColor(colors.SUCCESS))
-            self.table.setItem(r, 1, item_f)
-
-            self.table.setItem(r, 2, QTableWidgetItem(str(res.hits)))
-            self.table.setItem(r, 3, QTableWidgetItem(f"{res.hit_ratio:.1f}%"))
-            self.table.setItem(r, 4, QTableWidgetItem(f"{res.fault_ratio:.1f}%"))
-
-    def _run_disk_comparison(self):
-        raw = self.input_workload.text().strip()
+    def run_cpu(self, record: bool = True) -> None:
         try:
-            reqs = [int(x.strip()) for x in raw.split(",") if x.strip()]
-            if not reqs:
-                raise ValueError("Empty disk requests.")
-        except Exception as e:
-            InfoBar.error("Input Parse Error", str(e), parent=self, position=InfoBarPosition.TOP)
+            procs = parse_processes(self.cpu_procs.text())
+            t0 = time.perf_counter()
+            c = compare_cpu(procs, self.cpu_q.value())
+            ms = (time.perf_counter() - t0) * 1000
+        except ValueError as e:
+            self._error(str(e))
             return
+        self.cpu_view.set_comparison(c)
+        if record is not False:
+            self._record("CPU comparison", {"processes": self.cpu_procs.text(),
+                                            "quantum": self.cpu_q.value()}, c, ms)
 
-        algos = list(DISK_ALGOS)
-        results = []
-        chart_bars = []
-        palette = [colors.GOLDEN, colors.SUCCESS, "#4A90E2", "#9B51E0", "#E2574A"]
+    # Pages
+    def _page_pane(self) -> QWidget:
+        self.pg_refs = text_input(SAMPLE_REFS, width=520)
+        self.pg_frames = SpinField(1, 16, 3)
+        self.pg_btn = button("Compare", "primary", 36)
+        self.pg_view = ComparisonView()
+        inp, il = panel()
+        il.addLayout(inputs_row(field("Page reference string", self.pg_refs),
+                                field("Frames", self.pg_frames), action=self.pg_btn))
+        self.pg_btn.clicked.connect(self.run_pages)
+        return self._pane(inp, self.pg_view)
 
-        for i, algo in enumerate(algos):
-            try:
-                res = simulate_disk(reqs, head=53, algorithm=algo, disk_size=200)
-                results.append((algo, res))
-                chart_bars.append((algo, float(res.total_seek), palette[i % len(palette)]))
-            except Exception:
-                pass
-
-        if not results:
+    def run_pages(self, record: bool = True) -> None:
+        try:
+            refs = ints(self.pg_refs.text(), "Reference string")
+            if min(refs) < 0:
+                raise ValueError("Reference string: pages cannot be negative")
+            t0 = time.perf_counter()
+            c = compare_pages(refs, self.pg_frames.value())
+            ms = (time.perf_counter() - t0) * 1000
+        except ValueError as e:
+            self._error(str(e))
             return
+        self.pg_view.set_comparison(c)
+        if record is not False:
+            self._record("Page comparison", {"refs": refs, "frames": self.pg_frames.value()},
+                         c, ms)
 
-        best_algo, best_res = min(results, key=lambda x: x[1].total_seek)
-        worst_algo, worst_res = max(results, key=lambda x: x[1].total_seek)
-        spread = worst_res.total_seek - best_res.total_seek
+    # Disk
+    def _disk_pane(self) -> QWidget:
+        self.dk_reqs = text_input(SAMPLE_DISK, width=420)
+        self.dk_head = SpinField(0, 9999, 53)
+        self.dk_size = SpinField(10, 10000, 200)
+        self.dk_dir = Segmented(["right", "left"])
+        self.dk_btn = button("Compare", "primary", 36)
+        self.dk_view = ComparisonView()
+        inp, il = panel()
+        il.addLayout(inputs_row(field("Track requests", self.dk_reqs),
+                                field("Head start", self.dk_head),
+                                field("Disk tracks", self.dk_size),
+                                field("Direction", self.dk_dir), action=self.dk_btn))
+        self.dk_btn.clicked.connect(self.run_disk)
+        return self._pane(inp, self.dk_view)
 
-        self.stat_best.set_value(best_algo)
-        self.stat_best.set_subtext("Lowest seek distance")
-        self.stat_min_val.set_value(f"{best_res.total_seek} Tracks")
-        self.stat_min_val.set_subtext(f"Avg: {best_res.avg_seek:.1f} cyl")
-        self.stat_spread.set_value(f"{spread} Tracks")
-        self.stat_spread.set_subtext("Head travel saved")
-
-        self.chart.set_data(chart_bars, "Total Head Seek Distance (Tracks)")
-
-        self.table.setColumnCount(4)
-        self.table.setHorizontalHeaderLabels([
-            "Algorithm", "Total Seek Distance", "Avg Seek / Request", "Head Traversal Path"
-        ])
-        self.table.setRowCount(len(results))
-        for r, (algo, res) in enumerate(results):
-            is_best = (algo == best_algo)
-            item_algo = QTableWidgetItem(f"★ {algo}" if is_best else algo)
-            item_algo.setForeground(QColor(colors.GOLDEN if is_best else colors.TEXT))
-            self.table.setItem(r, 0, item_algo)
-
-            item_s = QTableWidgetItem(f"{res.total_seek} cyl")
-            if is_best:
-                item_s.setForeground(QColor(colors.SUCCESS))
-            self.table.setItem(r, 1, item_s)
-
-            self.table.setItem(r, 2, QTableWidgetItem(f"{res.avg_seek:.1f} cyl"))
-            seq_str = " -> ".join(map(str, res.sequence[:8])) + ("..." if len(res.sequence) > 8 else "")
-            self.table.setItem(r, 3, QTableWidgetItem(seq_str))
+    def run_disk(self, record: bool = True) -> None:
+        try:
+            reqs = ints(self.dk_reqs.text(), "Track requests")
+            size, head = self.dk_size.value(), self.dk_head.value()
+            if min(reqs) < 0 or max(reqs) >= size or head >= size:
+                raise ValueError(f"Tracks must be between 0 and {size - 1}")
+            t0 = time.perf_counter()
+            c = compare_disk(reqs, head, size, self.dk_dir.currentText() or "right")
+            ms = (time.perf_counter() - t0) * 1000
+        except ValueError as e:
+            self._error(str(e))
+            return
+        self.dk_view.set_comparison(c)
+        if record is not False:
+            self._record("Disk comparison", {"requests": reqs, "head": head, "size": size},
+                         c, ms)
