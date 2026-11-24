@@ -27,9 +27,11 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from qfluentwidgets import ComboBox
 
 from services.history_service import get_history
 from styles import design as T
+from styles.theme import apply_theme, is_dark_theme
 from ui.components.page_shell import PageShell
 from ui.components.widgets import (
     ResponsiveGrid,
@@ -701,6 +703,17 @@ class DashboardPage(PageShell):
         self._lanes = [t for t, _ in nav_items]
 
         # 1. Header: live session readout on the right
+        self.theme_selector = ComboBox()
+        self.theme_selector.addItems(["Dark", "Light"])
+        self.theme_selector.setCurrentText("Dark" if is_dark_theme() else "Light")
+        self.theme_selector.setFixedWidth(112)
+        self.theme_selector.setToolTip("Choose the application color theme")
+        self.theme_selector.setAccessibleName("Color theme")
+        self.theme_selector.currentTextChanged.connect(
+            lambda theme: apply_theme(dark=theme == "Dark")
+        )
+        self.header_row.addWidget(self.theme_selector, 0, Qt.AlignBottom)
+
         self.clock = SessionClock()
         self.header_row.addWidget(self.clock, 0, Qt.AlignBottom)
 

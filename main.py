@@ -6,7 +6,7 @@ from ui.main_window import MainWindow
 
 def main() -> int:
     app = QApplication(sys.argv)
-    apply_theme(dark=True)
+    apply_theme()
     win = MainWindow()
     win.show()
     return app.exec()

@@ -198,6 +198,25 @@ def test_dashboard_lists_all_nine_modules(qapp, tmp_path, monkeypatch):
     assert set(page._rows) == set(titles)
 
 
+def test_dashboard_theme_selector_switches_the_application_theme(qapp):
+    from styles.theme import apply_theme, is_dark_theme
+    from ui.dashboard import DashboardPage
+
+    original_theme = is_dark_theme()
+    apply_theme(original_theme)
+    page = DashboardPage([])
+    try:
+        page.theme_selector.setCurrentText("Light")
+        assert not is_dark_theme()
+        assert "#F7F8FA" in qapp.styleSheet()
+
+        page.theme_selector.setCurrentText("Dark")
+        assert is_dark_theme()
+        assert "#101010" in qapp.styleSheet()
+    finally:
+        apply_theme(original_theme)
+
+
 def test_cpu_figures_and_timeline_follow_the_run(qapp):
     page = CpuSchedulingPage()
     page.algo.setCurrentText("SRTF")
