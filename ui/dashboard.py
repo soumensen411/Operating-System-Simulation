@@ -31,7 +31,7 @@ from qfluentwidgets import ComboBox
 
 from services.history_service import get_history
 from styles import design as T
-from styles.theme import apply_theme, is_dark_theme
+from styles.theme import add_theme_listener, apply_theme, is_dark_theme, remove_theme_listener
 from ui.components.page_shell import PageShell
 from ui.components.widgets import (
     ResponsiveGrid,
@@ -712,6 +712,7 @@ class DashboardPage(PageShell):
         self.theme_selector.currentTextChanged.connect(
             lambda theme: apply_theme(dark=theme == "Dark")
         )
+        add_theme_listener(self._on_theme_changed)
         self.header_row.addWidget(self.theme_selector, 0, Qt.AlignBottom)
 
         self.clock = SessionClock()
@@ -822,4 +823,15 @@ class DashboardPage(PageShell):
             for c, v in enumerate((ts[5:16], module, algo, f"{ms:.2f} ms")):
                 self.table.setItem(i, c, table_item(v, Qt.AlignRight if c == 3 else Qt.AlignLeft,
                                                     mono=c in (0, 3)))
+
+    def _on_theme_changed(self, dark: bool) -> None:
+        self.theme_selector.blockSignals(True)
+        self.theme_selector.setCurrentText("Dark" if dark else "Light")
+        self.theme_selector.blockSignals(False)
+        self.update()
+
+    def closeEvent(self, event):
+        remove_theme_listener(self._on_theme_changed)
+        super().closeEvent(event)
+
         fit_table(self.table)

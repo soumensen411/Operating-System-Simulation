@@ -11,6 +11,20 @@ from styles import colors
 
 _SETTINGS = QSettings("OS-Simulation", "OS-Simulation")
 _DARK = True
+_LISTENERS: list = []
+
+
+def add_theme_listener(listener) -> None:
+    """Register a callback that receives the new dark (bool) state on theme changes."""
+    if listener not in _LISTENERS:
+        _LISTENERS.append(listener)
+
+
+def remove_theme_listener(listener) -> None:
+    """Unregister a theme change callback."""
+    if listener in _LISTENERS:
+        _LISTENERS.remove(listener)
+
 
 _DARK_TO_LIGHT = {
     "#101010": "#F7F8FA",
@@ -105,3 +119,10 @@ def apply_theme(dark: bool | None = None) -> None:
 
     _DARK = dark
     _SETTINGS.setValue("theme/dark", dark)
+
+    for listener in list(_LISTENERS):
+        try:
+            listener(dark)
+        except Exception:
+            pass
+

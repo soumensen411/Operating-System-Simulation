@@ -4,7 +4,7 @@
    ========================================================================== */
 
 /* --- Page Canvas & Panels --- */
-#cpuSchedulingPage, #cpuContent, #dashboard, #task_manager, #bankers, #memory, #disk, #sync, #compare {
+#cpuSchedulingPage, #cpuContent, #dashboard, #task_manager, #bankers, #memory, #disk, #sync, #compare, #file_system, #protection_security, #algorithm_comparison, #settings, #about {
     background-color: #101010;
 }
 

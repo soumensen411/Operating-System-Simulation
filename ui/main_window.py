@@ -1,8 +1,9 @@
 from PySide6.QtGui import QKeySequence, QShortcut
 from qfluentwidgets import FluentIcon as FIF
-from qfluentwidgets import FluentWindow, NavigationItemPosition
+from qfluentwidgets import FluentWindow, NavigationItemPosition, SwitchButton
 
 from styles import design as T
+from styles.theme import add_theme_listener, apply_theme, is_dark_theme, remove_theme_listener
 from ui.dashboard import DashboardPage
 from ui.pages.about import AboutPage
 from ui.pages.algorithm_comparison import AlgorithmComparisonPage
@@ -53,6 +54,30 @@ class MainWindow(FluentWindow):
                              NavigationItemPosition.BOTTOM)
         self.addSubInterface(about, icon("INFO"), "About", NavigationItemPosition.BOTTOM)
 
+        # Toggle button in navigation bar
+        self.navigationInterface.addItem(
+            routeKey="theme_toggle",
+            icon=FIF.BRIGHTNESS,
+            text="Theme: Dark" if is_dark_theme() else "Theme: White",
+            onClick=self._toggle_theme,
+            selectable=False,
+            position=NavigationItemPosition.BOTTOM,
+            tooltip="Toggle between Dark and White theme",
+        )
+
+        # Toggle switch in TitleBar
+        self.theme_switch = SwitchButton(self.titleBar)
+        self.theme_switch.setOnText("Dark")
+        self.theme_switch.setOffText("Light")
+        self.theme_switch.setChecked(is_dark_theme())
+        self.theme_switch.setToolTip("Toggle Dark / White Theme")
+        self.theme_switch.checkedChanged.connect(lambda dark: apply_theme(dark=dark))
+        idx = max(0, self.titleBar.hBoxLayout.count() - 1)
+        self.titleBar.hBoxLayout.insertWidget(idx, self.theme_switch)
+
+        # Register theme listener to keep toggle buttons in sync
+        add_theme_listener(self._on_theme_changed)
+
         # Ctrl+1..9 open a module, Ctrl+0 returns to the dashboard (the keycaps on the cards).
         self._shortcuts = []
         for i, (_, go) in enumerate(nav, start=1):
@@ -65,3 +90,23 @@ class MainWindow(FluentWindow):
             self.setMicaEffectEnabled(False)
         if hasattr(self, "setCustomBackgroundColor"):
             self.setCustomBackgroundColor(T.BG, T.BG)
+
+    def _toggle_theme(self):
+        apply_theme(dark=not is_dark_theme())
+
+    def _on_theme_changed(self, dark: bool):
+        self.theme_switch.blockSignals(True)
+        self.theme_switch.setChecked(dark)
+        self.theme_switch.blockSignals(False)
+
+        item = self.navigationInterface.widget("theme_toggle")
+        if item:
+            item.setText("Theme: Dark" if dark else "Theme: White")
+
+        if hasattr(self, "setCustomBackgroundColor"):
+            self.setCustomBackgroundColor(T.BG, T.BG)
+
+    def closeEvent(self, event):
+        remove_theme_listener(self._on_theme_changed)
+        super().closeEvent(event)
+
