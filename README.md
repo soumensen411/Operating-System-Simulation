@@ -22,13 +22,16 @@ An interactive desktop application for learning and demonstrating operating-syst
 - **CPU scheduling:** FCFS, SJF, SRTF, Priority (preemptive or non-preemptive), and Round Robin. View the schedule as a Gantt-style timeline, inspect process-by-process completion, turnaround, waiting, and response times, and review average metrics, CPU utilization, and throughput.
 - **Banker's algorithm:** check whether a resource state is safe, step through the Work/Need/Allocation calculations, inspect safe sequences, submit a resource request, and visualize resource allocation and waiting edges. The interface includes multi-instance resources and a single-instance deadlock-cycle example.
 - **Memory management:** simulate First Fit, Best Fit, and Worst Fit allocation; construct page and frame tables and translate logical addresses; place segments and translate segment offsets; and compare FIFO, LRU, and Optimal page replacement with hit/fault counts and step-by-step frame playback.
-- **Disk scheduling:** compare FCFS, SSTF, SCAN, and LOOK using a configurable request queue, initial head position, disk size, and direction. Review total and average seek distance while stepping through the head movement.
+- **Disk scheduling:** compare FCFS, SSTF, SCAN, C-SCAN, LOOK, and C-LOOK using a configurable request queue, initial head position, disk size, and direction. Review total and average seek distance while stepping through the head movement.
 - **Process synchronization:** explore counting semaphores, the bounded-buffer Producer–Consumer problem, Readers–Writers, and Peterson's solution. Playback shows each operation and the related queue, buffer, lock, or semaphore state.
 - **Task Manager-style view:** inspect a process table and rolling CPU/memory performance charts, filter the displayed process list, and add or remove simulator-managed sample processes.
 - **Dashboard and history:** see recent runs, algorithm usage, daily activity, and simulation runtimes. Results are stored locally in SQLite.
 - **Playback controls:** supported simulations expose step navigation and play/pause controls to make intermediate states inspectable.
 
-> **Module status:** Algorithm Comparison is listed in the navigation as a planned module; it is not currently implemented as a working comparison page.
+- **File system:** run create, delete, and read operations on a block device with contiguous, linked, or indexed allocation. A block map shows where every file lands, with external fragmentation, index overhead, and head jumps per read, plus a directory tree built from the file paths.
+- **Protection and security:** edit an access-control matrix and step through read, grant, and revoke requests, with access lists and capability lists derived from it; check POSIX-style permission bits and umask results; and estimate password strength with a salted PBKDF2 demonstration. Practice data only, nothing is stored.
+- **Algorithm comparison:** run every CPU scheduling, page replacement, or disk scheduling algorithm on one input, rank them by any metric, and export the table to CSV.
+- **Dashboard:** a run trace with one lane per module, headline metrics, and quick launch cards. `Ctrl+1` to `Ctrl+9` open a module and `Ctrl+0` returns to the dashboard.
 
 ## Technology
 
@@ -103,7 +106,7 @@ Choose one of the four techniques from the page selector:
 
 ### Disk Scheduling
 
-Enter track requests separated by spaces or commas, set the starting head and disk size, choose the scan direction where relevant, and select FCFS, SSTF, SCAN, or LOOK. Playback displays the service order and seek distance for each step.
+Enter track requests separated by spaces or commas, set the starting head and disk size, choose the scan direction where relevant, and select FCFS, SSTF, SCAN, C-SCAN, LOOK, or C-LOOK. Playback displays the service order and seek distance for each step.
 
 ### Process Synchronization
 
@@ -121,6 +124,8 @@ The Processes tab shows a filterable list and supports adding or removing entrie
 │   ├── bankers/      # Safety checks, requests, and safe-sequence logic
 │   ├── cpu_scheduling/ # Scheduling engine and policies
 │   ├── disk/         # Disk-head scheduling algorithms
+│   ├── filesystem/   # Block allocation and directory tree
+│   ├── security/     # Access matrix, permissions, password strength
 │   ├── memory/       # Allocation, paging, segmentation, page replacement
 │   └── synchronization/ # Semaphore and classic synchronization simulations
 ├── app/              # Application metadata and setup
@@ -181,7 +186,7 @@ On success, the executable is created at `dist/OS-Simulation/OS-Simulation.exe`.
 - The project is an educational simulator and does not implement a kernel, execute simulated CPU schedules, or control actual operating-system resource allocation.
 - The Task Manager-style page combines Windows system metrics (when the APIs are available) with simulator-managed process entries and illustrative values. Its process controls do not terminate arbitrary system processes.
 - The full GUI is intended for Windows. The algorithm-focused test suite is the most portable part of the project and avoids starting the GUI.
-- Algorithm Comparison is currently a placeholder, and the disk scheduling choices currently exposed are FCFS, SSTF, SCAN, and LOOK.
+- The Task Manager reads Windows-only system data, so it needs Windows to run.
 - This project has no documented command-line simulation interface; run simulations through the desktop application or call algorithm modules from Python code.
 
 ## Contributing

@@ -17,8 +17,9 @@ class AboutPage(PageShell):
         lay.addSpacing(8)
         lay.addWidget(label("Ready", "caption"))
         lay.addWidget(label(", ".join(ready) or "none"))
-        lay.addWidget(label("Planned", "caption"))
-        lay.addWidget(label(", ".join(planned) or "none"))
+        if planned:
+            lay.addWidget(label("Planned", "caption"))
+            lay.addWidget(label(", ".join(planned)))
         lay.addSpacing(8)
         lay.addWidget(label("Built with", "caption"))
         lay.addWidget(label("Python, PySide6, QFluentWidgets, PyQtGraph, SQLite"))

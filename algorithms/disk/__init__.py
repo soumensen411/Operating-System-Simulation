@@ -7,19 +7,23 @@ simulate_disk : unified dispatcher for all disk scheduling algorithms.
 """
 from __future__ import annotations
 
+from algorithms.disk.clook import disk_clook
+from algorithms.disk.cscan import disk_cscan
 from algorithms.disk.fcfs import disk_fcfs
-from algorithms.disk.sstf import disk_sstf
-from algorithms.disk.scan import disk_scan
 from algorithms.disk.look import disk_look
+from algorithms.disk.scan import disk_scan
+from algorithms.disk.sstf import disk_sstf
 from core.models import DiskResult
 
-ALGORITHMS = ("FCFS", "SSTF", "SCAN", "LOOK")
+ALGORITHMS = ("FCFS", "SSTF", "SCAN", "C-SCAN", "LOOK", "C-LOOK")
 
 _DISPATCH = {
     "FCFS": disk_fcfs,
     "SSTF": disk_sstf,
     "SCAN": disk_scan,
+    "C-SCAN": disk_cscan,
     "LOOK": disk_look,
+    "C-LOOK": disk_clook,
 }
 
 

@@ -174,12 +174,47 @@ def test_dashboard_reads_history_and_settings_clears_it(qapp, tmp_path, monkeypa
     page = DashboardPage([("CPU Scheduling", lambda: None), ("Disk Scheduling", lambda: None)],
                          ready={"CPU Scheduling"})
     page.refresh()
-    assert page.fig["total"].value.text() == "2"
-    assert page.fig["top"].value.text() == "FCFS"
-    assert page.fig["modules"].value.text() == "1 of 2"
+    assert page.metrics.text("total") == "2"
+    assert page.metrics.text("top") == "FCFS"
+    assert page.metrics.text("modules") == "1 of 2"
+    assert page.metrics.note("total") == "2 today"
+    assert len(page.trace._runs) == 2 and page.trace._lanes == ["CPU Scheduling", "Disk Scheduling"]
     svc.clear()
     page.refresh()
-    assert page.fig["total"].value.text() == "0" and page.fig["top"].value.text() == "-"
+    assert page.metrics.text("total") == "0" and page.metrics.text("top") == "-"
+    assert page.trace._runs == [] and not page.lower.isVisibleTo(page)
+
+
+def test_dashboard_lists_all_nine_modules(qapp, tmp_path, monkeypatch):
+    import services.history_service as hs
+    from ui.dashboard import MODULE_META, DashboardPage
+
+    monkeypatch.setattr(hs, "_instance", hs.HistoryService(tmp_path / "d.db"))
+    titles = list(MODULE_META)
+    assert len(titles) == 9
+    page = DashboardPage([(t, lambda: None) for t in titles])
+    page.refresh()
+    assert page.metrics.text("modules") == "9 of 9"
+    assert set(page._rows) == set(titles)
+
+
+def test_dashboard_theme_selector_switches_the_application_theme(qapp):
+    from styles.theme import apply_theme, is_dark_theme
+    from ui.dashboard import DashboardPage
+
+    original_theme = is_dark_theme()
+    apply_theme(original_theme)
+    page = DashboardPage([])
+    try:
+        page.theme_selector.setCurrentText("Light")
+        assert not is_dark_theme()
+        assert "#F7F8FA" in qapp.styleSheet()
+
+        page.theme_selector.setCurrentText("Dark")
+        assert is_dark_theme()
+        assert "#101010" in qapp.styleSheet()
+    finally:
+        apply_theme(original_theme)
 
 
 def test_cpu_figures_and_timeline_follow_the_run(qapp):
@@ -191,137 +226,42 @@ def test_cpu_figures_and_timeline_follow_the_run(qapp):
     assert page.result_table.rowCount() == 4
 
 
-def test_file_system_ui(qapp):
+def test_new_pages_run_and_record_history(qapp, tmp_path, monkeypatch):
+    import services.history_service as hs
+    from ui.pages.algorithm_comparison import AlgorithmComparisonPage
+    from ui.pages.file_system import FileSystemPage
+    from ui.pages.protection_security import ProtectionSecurityPage
+
+    svc = hs.HistoryService(tmp_path / "n.db")
+    monkeypatch.setattr(hs, "_instance", svc)
+
+    fs = FileSystemPage()
+    fs.run()
+    assert fs.result is not None and fs.transport is not None
+    assert len(fs.result.steps) == 7
+
+    sec = ProtectionSecurityPage()
+    sec.run_matrix()
+    sec.check_perms()
+    sec.pw.setText("Zx9!qLm2#Vb8")
+    sec.hash_it()
+
+    cmp_page = AlgorithmComparisonPage()
+    cmp_page.run_cpu()
+    cmp_page.run_pages()
+    cmp_page.run_disk()
+
+    modules = dict(svc.module_usage())
+    assert modules == {"File System": 1, "Protection & Security": 3, "Algorithm Comparison": 3}
+
+
+def test_bad_input_does_not_record(qapp, tmp_path, monkeypatch):
+    import services.history_service as hs
     from ui.pages.file_system import FileSystemPage
 
-    page = FileSystemPage()
-    page.resize(950, 700)
-    page.show()
-    qapp.processEvents()
-
-    # Verify initial scenario loaded
-    assert page.sim.total_blocks == 64
-    assert page.dir_table.rowCount() > 0
-    assert page.grid_visualizer is not None
-    assert "vmlinuz" in page.sim.files
-
-    # Test allocating a new file
-    page.input_name.setText("test_file.bin")
-    page.spin_size.setValue(3)
-    page.combo_method.setCurrentText("Contiguous")
-    page.btn_allocate.click()
-    qapp.processEvents()
-    assert "test_file.bin" in page.sim.files
-
-    # Test clicking block inspector
-    start_blk = page.sim.files["test_file.bin"].start_block
-    page.grid_visualizer.block_clicked.emit(start_blk)
-    assert str(start_blk) in page.block_info_lbl.text()
-
-    # Test defragmentation
-    page.btn_defrag.click()
-    qapp.processEvents()
-    assert len(page.sim.history) > 0
-    assert page.sim.history[-1].action == "DEFRAGMENT"
-
-    # Test deleting file
-    page._on_delete_file("test_file.bin")
-    qapp.processEvents()
-    assert "test_file.bin" not in page.sim.files
-
-
-def test_security_ui(qapp):
-    from ui.pages.protection_security import SecurityPage
-
-    page = SecurityPage()
-    page.resize(950, 700)
-    page.show()
-    qapp.processEvents()
-
-    # Initial state
-    assert page.matrix_table.rowCount() == len(page.matrix_sim.domains)
-    assert page.matrix_table.columnCount() == len(page.matrix_sim.objects)
-
-    # Pivot switching
-    page._switch_tab(1)
-    assert page.acl_cap_widget.isVisible()
-    page._switch_tab(2)
-    assert page.rbac_widget.isVisible()
-    page._switch_tab(0)
-    assert page.matrix_view_widget.isVisible()
-
-    # Test evaluation with Access Matrix: Kernel write on shadow -> Granted
-    page.combo_eval_model.setCurrentText("Access Matrix")
-    page.combo_subj.setCurrentText("Kernel (D1)")
-    page.combo_obj.setCurrentText("/etc/shadow")
-    page.combo_op.setCurrentText("Write")
-    page.btn_eval.click()
-    qapp.processEvents()
-    assert "GRANTED" in page.lbl_verdict_badge.text()
-
-    # Guest write on shadow -> Denied
-    page.combo_subj.setCurrentText("Guest (D4)")
-    page.btn_eval.click()
-    qapp.processEvents()
-    assert "DENIED" in page.lbl_verdict_badge.text()
-
-    # Test RBAC evaluation: Alice (Admin) write on shadow -> Granted
-    page.combo_eval_model.setCurrentText("RBAC")
-    page.combo_subj.setCurrentText("Alice")
-    page.combo_obj.setCurrentText("/etc/shadow")
-    page.combo_op.setCurrentText("Write")
-    page.btn_eval.click()
-    qapp.processEvents()
-    assert "GRANTED" in page.lbl_verdict_badge.text()
-
-
-def test_algorithm_comparison_ui(qapp):
-    from ui.pages.algorithm_comparison import AlgorithmComparisonPage
-
-    page = AlgorithmComparisonPage()
-    page.resize(950, 700)
-    page.show()
-    qapp.processEvents()
-
-    # CPU benchmark
-    assert page._current_mode == 0
-    assert page.table.rowCount() >= 4
-    assert len(page.chart.data) >= 4
-    assert page.stat_best.value.text() != "-"
-
-    # Switch to Page Replacement benchmark
-    page._switch_benchmark(1)
-    qapp.processEvents()
-    assert page._current_mode == 1
-    assert page.table.rowCount() == 3  # FIFO, LRU, Optimal
-    assert len(page.chart.data) == 3
-
-    # Switch to Disk Scheduling benchmark
-    page._switch_benchmark(2)
-    qapp.processEvents()
-    assert page._current_mode == 2
-    assert page.table.rowCount() >= 4  # FCFS, SSTF, SCAN, LOOK
-    assert len(page.chart.data) >= 4
-
-
-def test_main_window_integration(qapp):
-    from ui.main_window import MainWindow
-
-    win = MainWindow()
-    win.resize(1100, 750)
-    win.show()
-    qapp.processEvents()
-
-    assert len(win.PLANNED) == 0
-    # Check that navigation subinterfaces contain all our modules
-    names = [win.stackedWidget.widget(i).objectName() for i in range(win.stackedWidget.count())]
-    assert "file_system" in names
-    assert "protection_security" in names
-    assert "algorithm_comparison" in names
-    assert "dashboard" in names
-    assert "task_manager" in names
-    assert "settings" in names
-    assert "about" in names
-    win.close()
-
-
+    svc = hs.HistoryService(tmp_path / "b.db")
+    monkeypatch.setattr(hs, "_instance", svc)
+    fs = FileSystemPage()
+    fs.ops.setText("explode everything")
+    fs.run()
+    assert svc.total() == 0 and fs.result is None

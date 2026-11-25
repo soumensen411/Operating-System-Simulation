@@ -1,7 +1,7 @@
 """Small building blocks every page shares: labels, panels, buttons, tables, figures."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFrame,
@@ -191,7 +191,11 @@ class ResponsiveGrid(QWidget):
         self._grid.setContentsMargins(0, 0, 0, 0)
         self._grid.setSpacing(spacing)
         self._spacing = spacing
-        self._arrange(len(items))
+        self._arrange(1)            # real column count is set on the first resize
+
+    def minimumSizeHint(self) -> QSize:
+        # One column is always enough, so a wide first layout never pins the page width.
+        return QSize(self._min_w, super().minimumSizeHint().height())
 
     def _arrange(self, cols: int) -> None:
         cols = max(1, min(cols, len(self._items)))
@@ -206,6 +210,7 @@ class ResponsiveGrid(QWidget):
             self._grid.addWidget(w, i // cols, i % cols, self._align)
         for c in range(cols):
             self._grid.setColumnStretch(c, 1)
+        self.updateGeometry()
 
     def resizeEvent(self, e) -> None:
         super().resizeEvent(e)

@@ -1,10 +1,13 @@
-"""Dashboard: quiet graphite surfaces, one amber accent, and the run-time chart as the main moment."""
+"""Dashboard: quiet graphite surfaces, one amber accent, and a kernel-style run trace as the
+main moment (one lane per module, one tick per simulation, tick height is run time)."""
 from __future__ import annotations
 
+import time
+from datetime import datetime
 from typing import Callable
 
 import pyqtgraph as pg
-from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -24,13 +27,13 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from qfluentwidgets import ComboBox
 
 from services.history_service import get_history
 from styles import design as T
+from styles.theme import apply_theme, is_dark_theme
 from ui.components.page_shell import PageShell
 from ui.components.widgets import (
-    Figure,
-    FigureGrid,
     ResponsiveGrid,
     fit_table,
     label,
@@ -82,40 +85,40 @@ def _mix(a: str, b: str, t: float) -> QColor:
 # ---------------------------------------------------------------------------
 MODULE_META: dict[str, dict[str, str]] = {
     "Task Manager": {
-        "icon": "activity",
+        "icon": "activity", "short": "Task Manager",
         "desc": "Live processes, CPU and memory use, and a thread inspector",
     },
     "CPU Scheduling": {
-        "icon": "chip",
+        "icon": "chip", "short": "CPU",
         "desc": "FCFS, SJF, SRTF, Round Robin and Priority with a Gantt timeline",
     },
     "Banker's Algorithm": {
-        "icon": "lock",
+        "icon": "lock", "short": "Banker's",
         "desc": "Deadlock avoidance, resource allocation graphs and cycle detection",
     },
     "Memory Management": {
-        "icon": "memory",
+        "icon": "memory", "short": "Memory",
         "desc": "Paging with FIFO, LRU and Optimal replacement, plus hit and miss counts",
     },
     "Disk Scheduling": {
-        "icon": "disk",
-        "desc": "FCFS, SSTF, SCAN, C-SCAN and LOOK head movement with seek graphs",
+        "icon": "disk", "short": "Disk",
+        "desc": "FCFS, SSTF, SCAN, C-SCAN, LOOK and C-LOOK head movement with seek graphs",
     },
     "Process Synchronization": {
-        "icon": "sync",
+        "icon": "sync", "short": "Sync",
         "desc": "Producer-Consumer, Readers-Writers and Dining Philosophers",
     },
     "File System": {
-        "icon": "folder",
-        "desc": "Contiguous, linked and indexed allocation with cluster map",
+        "icon": "folder", "short": "File System",
+        "desc": "Contiguous, linked and indexed allocation on a block map, plus a directory tree",
     },
     "Protection & Security": {
-        "icon": "shield",
-        "desc": "Access matrix, ACL, capability lists and RBAC policy audit",
+        "icon": "shield", "short": "Security",
+        "desc": "Access matrices, permission bits and umask, and password strength",
     },
     "Algorithm Comparison": {
-        "icon": "bars",
-        "desc": "Side-by-side benchmarks across the scheduling algorithms",
+        "icon": "bars", "short": "Compare",
+        "desc": "Rank CPU, paging and disk algorithms on one input and export to CSV",
     },
 }
 DEFAULT_META = {"icon": "dot", "desc": "Interactive operating system simulation"}
@@ -175,27 +178,21 @@ def _icon_bars(p: QPainter) -> None:
 
 
 def _icon_folder(p: QPainter) -> None:
-    path = QPainterPath()
-    path.moveTo(2, 4.5)
-    path.lineTo(6, 4.5)
-    path.lineTo(7.5, 6.5)
-    path.lineTo(14, 6.5)
-    path.lineTo(14, 13)
-    path.lineTo(2, 13)
-    path.closeSubpath()
-    p.drawPath(path)
+    p.drawRoundedRect(QRectF(2, 4.5, 12, 8.5), 1.5, 1.5)
+    p.drawPolyline(_pts(2, 4.5, 2, 3.5, 6, 3.5, 7.5, 5))
 
 
 def _icon_shield(p: QPainter) -> None:
     path = QPainterPath()
-    path.moveTo(8, 2.5)
-    path.lineTo(13.5, 4.5)
-    path.lineTo(13.5, 8.5)
-    path.cubicTo(13.5, 12, 8, 14.5, 8, 14.5)
-    path.cubicTo(8, 14.5, 2.5, 12, 2.5, 8.5)
-    path.lineTo(2.5, 4.5)
+    path.moveTo(8, 1.8)
+    path.lineTo(13, 3.6)
+    path.lineTo(13, 7.5)
+    path.cubicTo(13, 11, 10.5, 13, 8, 14.2)
+    path.cubicTo(5.5, 13, 3, 11, 3, 7.5)
+    path.lineTo(3, 3.6)
     path.closeSubpath()
     p.drawPath(path)
+    p.drawPolyline(_pts(5.8, 8, 7.4, 9.6, 10.2, 6.2))
 
 
 def _icon_dot(p: QPainter) -> None:
@@ -205,7 +202,7 @@ def _icon_dot(p: QPainter) -> None:
 _ICONS: dict[str, Callable[[QPainter], None]] = {
     "activity": _icon_activity, "chip": _icon_chip, "lock": _icon_lock,
     "memory": _icon_memory, "disk": _icon_disk, "sync": _icon_sync,
-    "bars": _icon_bars, "folder": _icon_folder, "shield": _icon_shield, "dot": _icon_dot,
+    "bars": _icon_bars, "dot": _icon_dot, "folder": _icon_folder, "shield": _icon_shield,
 }
 
 
@@ -228,7 +225,9 @@ class ModuleCard(QAbstractButton):
     """Navigation card: icon, title, description, and a footer with a process id and run status.
 
     Hover is a surface step plus a brighter hairline, faded in over 120 ms.
-    The footer id (P1, P2, ...) is the one signature detail: modules listed like a process table.
+    Signature details: the footer id (P1, P2, ...) lists modules like a process table, the
+    keycap is the real Ctrl+N shortcut, and the thin bar on the bottom edge is this module's
+    share of all runs (amber for the busiest module).
     """
 
     PAD = 20
@@ -241,6 +240,8 @@ class ModuleCard(QAbstractButton):
         self._index = index
         self._info = MODULE_META.get(title, DEFAULT_META)
         self._t = 0.0                 # hover progress 0..1
+        self._share = 0.0             # 0..1, runs relative to the busiest module
+        self._busiest = False
         self._kb_focus = False        # focus ring only for keyboard focus
         # Height follows the font, so two description lines never clip (rounded to the 4px grid).
         self._desc_h = QFontMetrics(T.ui_font(11)).lineSpacing() * 2
@@ -258,6 +259,10 @@ class ModuleCard(QAbstractButton):
     # -- state -------------------------------------------------------------
     def set_meta(self, meta: str) -> None:
         self._meta = meta
+        self.update()
+
+    def set_share(self, share: float, busiest: bool) -> None:
+        self._share, self._busiest = max(0.0, min(1.0, share)), busiest
         self.update()
 
     def _on_anim(self, value) -> None:
@@ -311,23 +316,23 @@ class ModuleCard(QAbstractButton):
             p.setPen(QPen(QColor(ACCENT), 1.5))
             p.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 11, 11)
 
-        # Row 1: icon + title, arrow appears on hover (fixed position, text never changes).
+        # Row 1: icon + title on the left, the shortcut keycap on the right.
+        keycap = f"Ctrl {self._index}" if 0 < self._index < 10 else ""
+        kfont = _mono(9)
+        kw = QFontMetrics(kfont).horizontalAdvance(keycap) + 14 if keycap else 0
         _draw_icon(p, self._info["icon"], pad, pad + 2, _mix(TEXT_3, TEXT_2, t))
-        p.setFont(T.ui_font(13, medium=True))
+        p.setFont(T.ui_font(13, bold=True))
         p.setPen(QColor(TEXT))
-        p.drawText(QRectF(pad + 26, pad, w - 2 * pad - 26 - 24, 20),
+        p.drawText(QRectF(pad + 26, pad, w - 2 * pad - 26 - kw - 8, 20),
                    Qt.AlignLeft | Qt.AlignVCenter, self.text())
-
-        p.save()
-        p.setOpacity(t)
-        arrow = QPen(QColor(TEXT_2), 1.5)
-        arrow.setCapStyle(Qt.RoundCap)
-        arrow.setJoinStyle(Qt.RoundJoin)
-        p.setPen(arrow)
-        ax, ay = w - pad - 14, pad + 10
-        p.drawLine(QPointF(ax, ay), QPointF(ax + 12, ay))
-        p.drawPolyline(_pts(ax + 8, ay - 4, ax + 12, ay, ax + 8, ay + 4))
-        p.restore()
+        if keycap:
+            kr = QRectF(w - pad - kw, pad, kw, 20)
+            p.setBrush(_mix(SURFACE, SURFACE_HOVER, 1.0))
+            p.setPen(QPen(_mix(BORDER, BORDER_HOVER, t), 1))
+            p.drawRoundedRect(kr.adjusted(0.5, 0.5, -0.5, -0.5), 5, 5)
+            p.setFont(kfont)
+            p.setPen(_mix(TEXT_3, TEXT_2, t))
+            p.drawText(kr, Qt.AlignCenter, keycap)
 
         # Row 2: description, up to two lines.
         p.setFont(T.ui_font(11))
@@ -345,11 +350,21 @@ class ModuleCard(QAbstractButton):
 
         if self._meta:
             tw = QFontMetrics(mono).horizontalAdvance(self._meta)
-            p.drawText(QRectF(w - pad - tw, fy, tw, 16), Qt.AlignRight | Qt.AlignVCenter, self._meta)
+            p.drawText(QRectF(w - pad - tw, fy, tw, 16), Qt.AlignRight | Qt.AlignVCenter,
+                       self._meta)
             ready = self._meta.lower() != "in progress"
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(OK if ready else BAR))
             p.drawEllipse(QRectF(w - pad - tw - 14, fy + 5, 6, 6))
+
+        # Load bar along the bottom edge, clipped to the card's rounded corners.
+        if self._share > 0:
+            clip = QPainterPath()
+            clip.addRoundedRect(rect, 12, 12)
+            p.setClipPath(clip)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(ACCENT if self._busiest else BAR))
+            p.drawRect(QRectF(0, h - 3, w * self._share, 3))
 
 
 # Backwards-compatible aliases for older imports
@@ -415,7 +430,8 @@ class RankedList(QWidget):
                        fm.elidedText(name, Qt.ElideRight, w - count_w - 8))
             p.setFont(count_font)
             p.setPen(QColor(TEXT_3))
-            p.drawText(QRectF(w - count_w, y, count_w, 16), Qt.AlignRight | Qt.AlignVCenter, str(count))
+            p.drawText(QRectF(w - count_w, y, count_w, 16), Qt.AlignRight | Qt.AlignVCenter,
+                       str(count))
 
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(TRACK))
@@ -450,39 +466,233 @@ def _chart_box(caption: str, body: QWidget) -> QWidget:
     return box
 
 
-class HeroBanner(QFrame):
-    """Plain context header: product name and what it does. No status claims, no gradient."""
+class SessionClock(QLabel):
+    """Live session timer. A static status dot, no pulsing; the digits are the live part."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setObjectName("heroBanner")
-        self.setStyleSheet(f"""
-            #heroBanner {{
-                background: {SURFACE};
-                border: 1px solid {BORDER};
-                border-radius: 16px;
-            }}
-        """)
-        # lay = QVBoxLayout(self)
-        # lay.setContentsMargins(24, 20, 24, 20)
-        # lay.setSpacing(4)
+        self.setFont(_mono(10))
+        self.setStyleSheet(f"color: {TEXT_3};")
+        self._t0 = time.monotonic()
+        self._last = ""
+        self._timer = QTimer(self)
+        self._timer.setInterval(1000)
+        self._timer.timeout.connect(self._tick)
 
-        # # title = QLabel("Operating System Simulation Studio")
-        # title.setFont(T.ui_font(18, medium=True))
-        # title.setStyleSheet(f"color: {TEXT};")
+    def set_last_run(self, ts: str | None) -> None:
+        self._last = ts or ""
+        self._tick()
 
-        # sub = QLabel("Run scheduling, deadlock, paging and disk simulations, then compare the results")
-        # sub.setFont(T.ui_font(11))
-        # sub.setStyleSheet(f"color: {TEXT_2};")
+    def _ago(self) -> str:
+        if not self._last:
+            return "no runs yet"
+        try:
+            secs = max(0, int((datetime.now() - datetime.strptime(
+                self._last, "%Y-%m-%d %H:%M:%S")).total_seconds()))
+        except ValueError:
+            return ""
+        if secs < 60:
+            return f"{secs}s ago"
+        if secs < 3600:
+            return f"{secs // 60}m ago"
+        if secs < 86400:
+            return f"{secs // 3600}h ago"
+        return f"{secs // 86400}d ago"
 
-        # lay.addWidget(title)
-        # lay.addWidget(sub)
+    def _tick(self) -> None:
+        up = int(time.monotonic() - self._t0)
+        h, rem = divmod(up, 3600)
+        m, sec = divmod(rem, 60)
+        last = f"last run {self._ago()}" if self._last else "no runs yet"
+        self.setText(f"session {h:02d}:{m:02d}:{sec:02d}   {last}")
+
+    def showEvent(self, e):
+        self._tick()
+        self._timer.start()
+        super().showEvent(e)
+
+    def hideEvent(self, e):
+        self._timer.stop()
+        super().hideEvent(e)
+
+
+class MetricStrip(QFrame):
+    """Four headline numbers, each with one line of context underneath."""
+
+    KEYS = (("total", "Total simulations"), ("avg", "Avg run time"),
+            ("top", "Most used algorithm"), ("modules", "Modules ready"))
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("metricStrip")
+        self.setStyleSheet(f"#metricStrip {{ background: {SURFACE}; border: 1px solid {BORDER};"
+                           f" border-radius: 16px; }}")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(24, 18, 24, 18)
+        row.setSpacing(0)
+        self._value: dict[str, QLabel] = {}
+        self._unit: dict[str, QLabel] = {}
+        self._note: dict[str, QLabel] = {}
+        for i, (key, caption) in enumerate(self.KEYS):
+            if i:
+                bar = QFrame()
+                bar.setFixedWidth(1)
+                bar.setStyleSheet(f"background: {BORDER};")
+                row.addSpacing(24)
+                row.addWidget(bar)
+                row.addSpacing(24)
+            col = QVBoxLayout()
+            col.setSpacing(4)
+            cap = QLabel(caption)
+            cap.setFont(T.ui_font(11))
+            cap.setStyleSheet(f"color: {TEXT_3};")
+            val_row = QHBoxLayout()
+            val_row.setSpacing(6)
+            val = QLabel("-")
+            val.setFont(_mono(20))
+            val.setStyleSheet(f"color: {ACCENT if key == 'total' else TEXT}; font-weight: 600;")
+            unit = QLabel("")
+            unit.setFont(T.ui_font(11))
+            unit.setStyleSheet(f"color: {TEXT_3};")
+            val_row.addWidget(val)
+            val_row.addWidget(unit, 0, Qt.AlignBottom)
+            val_row.addStretch()
+            note = QLabel("")
+            note.setFont(_mono(9))
+            note.setStyleSheet(f"color: {TEXT_3};")
+            col.addWidget(cap)
+            col.addLayout(val_row)
+            col.addWidget(note)
+            row.addLayout(col, 1)
+            self._value[key], self._unit[key], self._note[key] = val, unit, note
+
+    def text(self, key: str) -> str:
+        return self._value[key].text()
+
+    def note(self, key: str) -> str:
+        return self._note[key].text()
+
+    def set(self, key: str, value: str, unit: str = "", note: str = "") -> None:
+        self._value[key].setText(value)
+        self._unit[key].setText(unit)
+        self._note[key].setText(note)
+
+
+class RunTrace(QWidget):
+    """One lane per module and one tick per simulation, oldest on the left. Tick height is run
+    time, the newest run is amber. Hover a column to read that run."""
+
+    LANE, TOP, BOTTOM, GUTTER = 28, 26, 6, 118
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._lanes: list[str] = []
+        self._runs: list[tuple[str, str, float, str]] = []
+        self._cols = 60
+        self._hover = -1
+        self.setMouseTracking(True)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setFixedHeight(self.TOP + self.BOTTOM + self.LANE)
+
+    def set_data(self, lanes: list[str], runs: list[tuple[str, str, float, str]],
+                 cols: int = 60) -> None:
+        self._lanes, self._runs, self._cols = lanes, runs, cols
+        self._hover = -1
+        self.setFixedHeight(self.TOP + self.BOTTOM + self.LANE * max(1, len(lanes)))
+        self.update()
+
+    def _geom(self) -> tuple[float, float]:
+        plot_w = max(60.0, self.width() - self.GUTTER - 4)
+        return plot_w, plot_w / self._cols
+
+    def _col_at(self, x: float) -> int:
+        _, cw = self._geom()
+        slot = int((x - self.GUTTER) // cw)
+        offset = self._cols - len(self._runs)         # runs are right-aligned
+        i = slot - offset
+        return i if 0 <= i < len(self._runs) else -1
+
+    def mouseMoveEvent(self, e):
+        i = self._col_at(e.position().x())
+        if i != self._hover:
+            self._hover = i
+            self.update()
+
+    def leaveEvent(self, e):
+        self._hover = -1
+        self.update()
+        super().leaveEvent(e)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.TextAntialiasing)
+        w = self.width()
+        plot_w, cw = self._geom()
+        offset = self._cols - len(self._runs)
+        lane_of = {name: i for i, name in enumerate(self._lanes)}
+        busy = {r[0] for r in self._runs}
+
+        # Readout line: the hovered run, or the latest one.
+        shown = self._hover if self._hover >= 0 else len(self._runs) - 1
+        p.setFont(_mono(9))
+        if self._runs and shown >= 0:
+            mod, algo, ms, ts = self._runs[shown]
+            tag = "latest" if shown == len(self._runs) - 1 and self._hover < 0 else "run"
+            p.setPen(QColor(ACCENT if tag == "latest" else TEXT_2))
+            p.drawText(QRectF(self.GUTTER, 0, plot_w, self.TOP - 4),
+                       Qt.AlignRight | Qt.AlignVCenter,
+                       f"{tag}  {mod}  {algo}  {ms:.2f} ms  {ts[5:16]}")
+
+        for i, name in enumerate(self._lanes):
+            y = self.TOP + i * self.LANE
+            info = MODULE_META.get(name, DEFAULT_META)
+            p.setFont(_mono(9))
+            p.setPen(QColor(TEXT_3))
+            p.drawText(QRectF(0, y, 24, self.LANE), Qt.AlignLeft | Qt.AlignVCenter, f"P{i + 1}")
+            p.setFont(T.ui_font(11))
+            p.setPen(QColor(TEXT_2 if name in busy else TEXT_3))
+            p.drawText(QRectF(26, y, self.GUTTER - 30, self.LANE), Qt.AlignLeft | Qt.AlignVCenter,
+                       info.get("short", name))
+            base = y + self.LANE - 4
+            p.setPen(QPen(QColor(BORDER), 1))
+            p.drawLine(QPointF(self.GUTTER, base + 0.5), QPointF(w, base + 0.5))
+
+        if not self._runs:
+            p.setFont(T.ui_font(11))
+            p.setPen(QColor(TEXT_3))
+            p.drawText(QRectF(self.GUTTER, self.TOP, plot_w, self.LANE * len(self._lanes)),
+                       Qt.AlignCenter, "Idle. Every simulation you run lands here as a tick")
+            return
+
+        # Scale to the 90th percentile so one slow outlier does not flatten every other tick.
+        ordered = sorted(r[2] for r in self._runs)
+        top_ms = ordered[min(len(ordered) - 1, int(len(ordered) * 0.9))] or ordered[-1] or 1.0
+        tick_w = max(2.0, min(6.0, cw * 0.5))
+        last = len(self._runs) - 1
+        if self._hover >= 0:                      # column guide behind the ticks
+            gx = self.GUTTER + (offset + self._hover + 0.5) * cw
+            p.setPen(QPen(QColor(BORDER_HOVER), 1))
+            p.drawLine(QPointF(gx, self.TOP - 2), QPointF(gx, self.height() - self.BOTTOM))
+        p.setPen(Qt.NoPen)
+        for i, (mod, _a, ms, _t) in enumerate(self._runs):
+            lane = lane_of.get(mod)
+            if lane is None:
+                continue
+            y = self.TOP + lane * self.LANE
+            height = 4 + min(ms / top_ms, 1.0) * (self.LANE - 10)
+            x = self.GUTTER + (offset + i + 0.5) * cw - tick_w / 2
+            colour = ACCENT if i == last else TEXT if i == self._hover else TEXT_3
+            p.setBrush(QColor(colour))
+            p.drawRoundedRect(QRectF(x, y + self.LANE - 4 - height, tick_w, height), 1.5, 1.5)
 
 
 # ---------------------------------------------------------------------------
 # Page
 # ---------------------------------------------------------------------------
 class DashboardPage(PageShell):
+    TRACE_RUNS = 60
+
     def __init__(self, nav_items: list[tuple[str, Callable[[], None]]],
                  ready: set[str] | None = None, parent=None):
         super().__init__("dashboard", "System Dashboard",
@@ -490,39 +700,49 @@ class DashboardPage(PageShell):
                          parent=parent)
         self._ready = set(ready) if ready is not None else {t for t, _ in nav_items}
         self._total_modules = len(nav_items)
+        self._lanes = [t for t, _ in nav_items]
 
-        # 1. Header
-        self.content.addWidget(HeroBanner())
+        # 1. Header: live session readout on the right
+        self.theme_selector = ComboBox()
+        self.theme_selector.addItems(["Dark", "Light"])
+        self.theme_selector.setCurrentText("Dark" if is_dark_theme() else "Light")
+        self.theme_selector.setFixedWidth(112)
+        self.theme_selector.setToolTip("Choose the application color theme")
+        self.theme_selector.setAccessibleName("Color theme")
+        self.theme_selector.currentTextChanged.connect(
+            lambda theme: apply_theme(dark=theme == "Dark")
+        )
+        self.header_row.addWidget(self.theme_selector, 0, Qt.AlignBottom)
 
-        # 2. Key metrics
-        figs, fl = panel(margins=20, spacing=16)
-        self.fig = {k: Figure(t) for k, t in (
-            ("total", "Total simulations"),
-            ("avg", "Avg run time"),
-            ("top", "Most used algorithm"),
-            ("modules", "Modules ready"),
-        )}
-        fl.addWidget(FigureGrid(list(self.fig.values())))
-        self.content.addWidget(figs)
+        self.clock = SessionClock()
+        self.header_row.addWidget(self.clock, 0, Qt.AlignBottom)
 
-        # 3. Module cards
+        # 2. Key metrics, each with a line of context
+        self.metrics = MetricStrip()
+        self.content.addWidget(self.metrics)
+
+        # 3. Run trace: the main moment
+        trace_panel, tl = panel(margins=20, spacing=12)
+        self.trace_meta = f"last {self.TRACE_RUNS} runs, tick height is run time"
+        tl.addLayout(_section_head("Run trace", self.trace_meta))
+        self.trace = RunTrace()
+        tl.addWidget(self.trace)
+        self.content.addWidget(trace_panel)
+
+        # 4. Module cards
         nav_panel, nl = panel(margins=20, spacing=16)
         nl.addLayout(_section_head("Modules", f"{len(nav_items)} total"))
-
         self._rows: dict[str, ModuleCard] = {}
         cards = []
         for i, (title, go) in enumerate(nav_items, start=1):
             card = ModuleCard(title, "", index=i)
-            # QAbstractButton.clicked emits bool (checked state) as first arg,
-            # so wrap with a lambda that swallows it and calls go() cleanly.
             card.clicked.connect(lambda _checked=False, f=go: f())
             self._rows[title] = card
             cards.append(card)
-
         nl.addWidget(ResponsiveGrid(cards, min_item_width=320, spacing=16))
         self.content.addWidget(nav_panel)
 
-        # 4. Recent runs
+        # 5. Recent runs next to usage charts
         recent, rl = panel(margins=20, spacing=16)
         rl.addLayout(_section_head("Recent runs"))
         self.table = make_table(["When", "Module", "Algorithm", "Run time"],
@@ -531,34 +751,18 @@ class DashboardPage(PageShell):
                  QHeaderView.ResizeToContents, QHeaderView.ResizeToContents)
         for c, mode in enumerate(modes):
             self.table.horizontalHeader().setSectionResizeMode(c, mode)
-        self.empty = label("No runs yet. Open a module above to run a simulation", "caption")
-        rl.addWidget(self.empty)
         rl.addWidget(self.table)
-        self.content.addWidget(recent)
+        rl.addStretch()
 
-        # 5. Activity: one main chart, plus smaller views of a different kind
-        self.charts_panel, cl = panel(margins=20, spacing=16)
-        cl.addLayout(_section_head("Activity"))
-
-        self.p_perf = _plot(min_height=280)
-        self.p_daily = _plot(min_height=120)
+        side, sl = panel(margins=20, spacing=20)
         self.usage_list = RankedList()
-
-        side = QWidget()
-        sl = QVBoxLayout(side)
-        sl.setContentsMargins(0, 0, 0, 0)
-        sl.setSpacing(20)
+        self.p_daily = _plot(min_height=120)
         sl.addWidget(_chart_box("Algorithm usage", self.usage_list))
         sl.addWidget(_chart_box("Simulations per day", self.p_daily))
         sl.addStretch()
 
-        body = QHBoxLayout()
-        body.setSpacing(24)
-        body.addWidget(_chart_box("Run time per simulation, in ms (dashed line is the average)",
-                                  self.p_perf), 5)
-        body.addWidget(side, 3)
-        cl.addLayout(body)
-        self.content.addWidget(self.charts_panel)
+        self.lower = ResponsiveGrid([recent, side], min_item_width=420, align_top=True)
+        self.content.addWidget(self.lower)
         self.content.addStretch()
 
     def showEvent(self, event):
@@ -579,37 +783,38 @@ class DashboardPage(PageShell):
     def refresh(self) -> None:
         h = get_history()
         total, usage = h.total(), h.algorithm_usage()
-        self.fig["total"].set(str(total))
-        self.fig["avg"].set(f"{h.avg_exec_ms():.2f}" if total else "-", "ms" if total else "")
-        self.fig["top"].set(usage[0][0] if usage else "-")
-        self.fig["modules"].set(f"{len(self._ready & set(self._rows))} of {self._total_modules}")
-        self.empty.setVisible(total == 0)
-        self.table.setVisible(total > 0)
-        self.charts_panel.setVisible(total > 0)
-
         counts = dict(h.module_usage())
+
+        m = self.metrics
+        m.set("total", str(total), note=f"{h.today_count()} today")
+        m.set("avg", f"{h.avg_exec_ms():.2f}" if total else "-", "ms" if total else "",
+              f"fastest {h.min_exec_ms():.2f} ms" if total else "")
+        m.set("top", usage[0][0] if usage else "-",
+              note=f"{100 * usage[0][1] / total:.0f}% of runs" if usage else "")
+        n_ready = len(self._ready & set(self._rows))
+        m.set("modules", f"{n_ready} of {self._total_modules}",
+              note="all ready" if n_ready == self._total_modules
+              else f"{self._total_modules - n_ready} in progress")
+
+        runs = h.recent_runs(self.TRACE_RUNS)
+        self.trace.set_data(self._lanes, runs, self.TRACE_RUNS)
+        self.clock.set_last_run(runs[-1][3] if runs else None)
+
+        top = max(counts.values(), default=0)
         for title, row in self._rows.items():
             if title in counts:
                 n = counts[title]
                 row.set_meta(f"{n} run{'s' if n != 1 else ''}")
+                row.set_share(n / top if top else 0, n == top)
             else:
                 row.set_meta("Ready" if title in self._ready else "In progress")
+                row.set_share(0, False)
 
+        self.lower.setVisible(total > 0)
         self.usage_list.set_data(usage)
         daily = h.daily_counts()
         self._bars(self.p_daily, [d[DAY_FMT_SKIP:] for d, _ in daily], [c for _, c in daily],
                    len(daily) - 1)
-
-        self.p_perf.clear()
-        times = h.exec_times()
-        if times:
-            xs = list(range(1, len(times) + 1))
-            mean = sum(times) / len(times)
-            self.p_perf.addItem(pg.InfiniteLine(
-                pos=mean, angle=0, pen=pg.mkPen(TEXT_3, width=1, style=Qt.DashLine)))
-            self.p_perf.plot(xs, times, pen=pg.mkPen(ACCENT, width=2))
-            self.p_perf.plot(xs[-1:], times[-1:], pen=None, symbol="o", symbolSize=8,
-                             symbolBrush=ACCENT, symbolPen=pg.mkPen(SURFACE, width=2))
 
         rows = h.recent()
         self.table.setRowCount(len(rows))

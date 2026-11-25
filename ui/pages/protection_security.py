@@ -1,455 +1,566 @@
-"""Protection and Security Simulation Page:
-Simulates Access Control Matrix, Access Control Lists (ACL),
-Capability Lists (C-Lists), and Role-Based Access Control (RBAC)
-with live interactive policy enforcement and auditing.
-"""
+"""Protection and security page: access matrix, file permissions and password strength."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont
-from PySide6.QtWidgets import (
-    QFrame,
-    QHBoxLayout,
-    QHeaderView,
-    QLabel,
-    QListWidget,
-    QListWidgetItem,
-    QTableWidget,
-    QTableWidgetItem,
-    QVBoxLayout,
-    QWidget,
+import time
+from html import escape
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import QHeaderView, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from qfluentwidgets import InfoBar, InfoBarPosition
+
+from algorithms.security.access_matrix import (
+    acl,
+    capabilities,
+    parse_requests,
+    parse_rights,
+    rights_text,
+    run_requests,
 )
-from qfluentwidgets import (
-    BodyLabel,
-    CardWidget,
-    ComboBox,
-    InfoBar,
-    InfoBarPosition,
-    LineEdit,
-    Pivot,
-    PrimaryPushButton,
-    PushButton,
-    SubtitleLabel,
-    TableWidget,
+from algorithms.security.authentication import (
+    ATTACKERS,
+    charset_size,
+    crack_seconds,
+    entropy_bits,
+    format_duration,
+    hash_password,
+    strength,
+    verify_password,
+)
+from algorithms.security.permissions import (
+    CLASSES,
+    apply_umask,
+    check_access,
+    parse_mode,
+    to_octal,
+    to_symbolic,
+)
+from services.history_service import get_history
+from services.playback_controller import PlaybackController
+from styles import design as T
+from ui.components.form import field, inputs_row, ints
+from ui.components.page_shell import PageShell
+from ui.components.segmented import Segmented
+from ui.components.spin_field import SpinField
+from ui.components.transport_bar import TransportBar
+from ui.components.widgets import (
+    Figure,
+    FigureGrid,
+    ResponsiveGrid,
+    button,
+    divider,
+    fit_table,
+    label,
+    make_table,
+    panel,
+    table_item,
+    text_input,
 )
 
-from algorithms.security.access_matrix import AccessMatrixSimulator
-from algorithms.security.rbac import RBACSimulator
-from styles import colors
-from ui.components.stat_card import StatCard
+DOMAINS = ["D1", "D2", "D3"]
+OBJECTS = ["F1", "F2", "F3", "Printer"]
+SAMPLE_MATRIX = [["rwo", "", "rx", ""], ["r", "rwo", "", "w"], ["", "r", "rwxo", "w"]]
+SAMPLE_REQUESTS = ("D2 write F1; D1 grant r F1 D3; D3 read F1; D2 grant r F2 D1; "
+                   "D1 read F2; D3 grant w F2 D1; D1 revoke r F1 D3; D3 read F1")
+TABS = ("Access matrix", "File permissions", "Passwords")
 
 
-class SecurityPage(QWidget):
-    """Complete OS Protection & Security Simulation Interface."""
+def _fade(color: str, alpha: int) -> QColor:
+    c = QColor(color)
+    c.setAlpha(alpha)
+    return c
+
+
+class AccessGrid(QWidget):
+    """Domains down the side, objects across the top. The outlined cell is the one the
+    current request touched; amber rights changed on this step."""
+
+    ROW, GAP, HEAD = 38, 4, 30
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setObjectName("protection_security")
-        self.matrix_sim = AccessMatrixSimulator()
-        self.rbac_sim = RBACSimulator()
-        self._init_ui()
-        self._refresh_matrix_table()
-        self._refresh_rbac_views()
+        self._d: list[str] = []
+        self._o: list[str] = []
+        self._now: tuple[tuple[str, ...], ...] = ()
+        self._prev: tuple[tuple[str, ...], ...] = ()
+        self._cell: tuple[int, int] | None = None
+        self._ok = True
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setFixedHeight(self.HEAD + 4 * (self.ROW + self.GAP))
 
-    def _init_ui(self):
-        root = QVBoxLayout(self)
-        root.setContentsMargins(24, 20, 24, 24)
-        root.setSpacing(16)
+    def set_data(self, domains, objects, now, prev, cell, ok) -> None:
+        self._d, self._o, self._now, self._prev = domains, objects, now, prev
+        self._cell, self._ok = cell, ok
+        self.setFixedHeight(self.HEAD + len(domains) * (self.ROW + self.GAP))
+        self.update()
 
-        # Header
-        header = QVBoxLayout()
-        header.setSpacing(4)
-        title = SubtitleLabel("Protection & Security Simulation")
-        title.setStyleSheet(f"font-size: 20px; font-weight: bold; color: {colors.TEXT};")
-        subtitle = BodyLabel(
-            "Explore OS protection mechanisms: Access Matrix, Access Control Lists (ACL), "
-            "Capability Lists, and Role-Based Access Control (RBAC) with live access auditing."
-        )
-        subtitle.setStyleSheet(f"color: {colors.TEXT2};")
-        header.addWidget(title)
-        header.addWidget(subtitle)
-        root.addLayout(header)
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        if not self._d:
+            return
+        left = 72
+        cw = max(60.0, (self.width() - left) / len(self._o))
+        p.setFont(T.mono_font(12))
+        for c, name in enumerate(self._o):
+            p.setPen(QColor(T.TEXT2))
+            p.drawText(QRectF(left + c * cw, 0, cw - self.GAP, self.HEAD), Qt.AlignCenter, name)
+        for r, dom in enumerate(self._d):
+            y = self.HEAD + r * (self.ROW + self.GAP)
+            p.setPen(QColor(T.TEXT2))
+            p.setFont(T.mono_font(12))
+            p.drawText(QRectF(0, y, left - 8, self.ROW), Qt.AlignVCenter | Qt.AlignLeft, dom)
+            for c in range(len(self._o)):
+                rect = QRectF(left + c * cw, y, cw - self.GAP, self.ROW)
+                hot = self._cell == (r, c)
+                fill = QColor(T.INSET)
+                if hot:
+                    fill = _fade(T.SUCCESS if self._ok else T.ERROR, 46)
+                p.setPen(QPen(QColor(T.LINE), 1))
+                p.setBrush(fill)
+                p.drawRoundedRect(rect, 8, 8)
+                if hot:
+                    p.setBrush(Qt.NoBrush)
+                    p.setPen(QPen(QColor(T.SUCCESS if self._ok else T.ERROR), 1.5))
+                    p.drawRoundedRect(rect.adjusted(-1, -1, 1, 1), 9, 9)
+                text = self._now[r][c]
+                changed = bool(self._prev) and self._prev[r][c] != text
+                p.setPen(QColor(T.AMBER if changed else T.TEXT if text else T.TEXT3))
+                p.setFont(T.mono_font(14, medium=changed))
+                p.drawText(rect, Qt.AlignCenter, text or "-")
 
-        # Top Stat cards
-        stats_lay = QHBoxLayout()
-        stats_lay.setSpacing(12)
-        self.stat_domains = StatCard("PROTECTION DOMAINS", str(len(self.matrix_sim.domains)), "Active security contexts")
-        self.stat_objects = StatCard("PROTECTED OBJECTS", str(len(self.matrix_sim.objects)), "Files & resources", color=colors.GOLDEN)
-        self.stat_roles = StatCard("RBAC ROLES", str(len(self.rbac_sim.roles)), "Role definitions", color=colors.SUCCESS)
-        self.stat_audits = StatCard("SECURITY AUDITS", "0", "Evaluated requests", color=colors.TEXT2)
 
-        stats_lay.addWidget(self.stat_domains)
-        stats_lay.addWidget(self.stat_objects)
-        stats_lay.addWidget(self.stat_roles)
-        stats_lay.addWidget(self.stat_audits)
-        root.addLayout(stats_lay)
+class ModeBits(QWidget):
+    """Nine permission bits in owner, group and other groups."""
 
-        # Pivot Navigation for security model views
-        self.pivot = Pivot(self)
-        self.pivot.addItem("matrix", "Access Control Matrix", lambda: self._switch_tab(0))
-        self.pivot.addItem("acl_cap", "ACL & Capability Lists", lambda: self._switch_tab(1))
-        self.pivot.addItem("rbac", "Role-Based Access Control (RBAC)", lambda: self._switch_tab(2))
-        self.pivot.setCurrentItem("matrix")
-        root.addWidget(self.pivot)
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._mode = 0
+        self._cls = ""
+        self._right = "r"
+        self.setFixedHeight(84)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
-        # Stack container for views
-        self.view_container = QVBoxLayout()
-        self.view_container.setSpacing(12)
+    def set_data(self, mode: int, matched: str, right: str) -> None:
+        self._mode, self._cls, self._right = mode, matched, right
+        self.update()
 
-        # ── 1. Access Matrix View ─────────────────────────────────
-        self.matrix_view_widget = CardWidget()
-        self.matrix_view_widget.setStyleSheet(f"background: {colors.PANEL}; border: 1px solid {colors.LINE}; border-radius: 8px;")
-        m_lay = QVBoxLayout(self.matrix_view_widget)
-        m_lay.setContentsMargins(16, 14, 16, 16)
-        m_lay.setSpacing(10)
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        cell, gap, group_gap = 44, 4, 24
+        for g, name in enumerate(CLASSES):
+            x0 = g * (3 * cell + 2 * gap + group_gap)
+            p.setFont(T.ui_font(12))
+            p.setPen(QColor(T.TEXT if name == self._cls else T.TEXT2))
+            p.drawText(QRectF(x0, 0, 3 * cell + 2 * gap, 22), Qt.AlignLeft | Qt.AlignVCenter,
+                       name)
+            for k, ch in enumerate("rwx"):
+                rect = QRectF(x0 + k * (cell + gap), 28, cell, 44)
+                on = bool(self._mode & ((4 >> k) << (6 - 3 * g)))
+                p.setPen(Qt.NoPen if on else QPen(QColor(T.LINE), 1))
+                p.setBrush(QColor(T.AMBER) if on else QColor(T.INSET))
+                p.drawRoundedRect(rect, 8, 8)
+                if name == self._cls and ch == self._right:
+                    p.setBrush(Qt.NoBrush)
+                    p.setPen(QPen(QColor(T.TEXT), 1.5))
+                    p.drawRoundedRect(rect.adjusted(-2, -2, 2, 2), 10, 10)
+                p.setPen(QColor(T.ON_AMBER if on else T.TEXT3))
+                p.setFont(T.mono_font(16))
+                p.drawText(rect, Qt.AlignCenter, ch if on else "-")
 
-        m_head = QHBoxLayout()
-        m_title = BodyLabel("Access Control Matrix (Rows = Domains, Columns = Objects)")
-        m_title.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {colors.TEXT};")
-        m_hint = BodyLabel("Double click or use buttons to edit rights: R (Read), W (Write), X (Execute), O (Owner)")
-        m_hint.setStyleSheet(f"color: {colors.TEXT3}; font-size: 11px;")
-        m_head.addWidget(m_title)
-        m_head.addStretch()
-        m_head.addWidget(m_hint)
-        m_lay.addLayout(m_head)
 
-        self.matrix_table = TableWidget()
-        self.matrix_table.setStyleSheet(
-            f"QTableWidget {{ background: {colors.INSET}; gridline-color: {colors.LINE}; border: none; font-family: 'Cascadia Mono'; font-size: 12px; }}"
-            f"QHeaderView::section {{ background: {colors.PANEL}; color: {colors.TEXT2}; font-weight: bold; padding: 6px; border: 1px solid {colors.LINE}; }}"
-        )
-        self.matrix_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.matrix_table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.matrix_table.cellChanged.connect(self._on_matrix_cell_changed)
-        m_lay.addWidget(self.matrix_table)
+class StrengthBar(QWidget):
+    TICKS = (28, 36, 60, 80)
 
-        self.view_container.addWidget(self.matrix_view_widget)
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._bits = 0.0
+        self.setFixedHeight(40)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
-        # ── 2. ACL & Capability Lists View ────────────────────────
-        self.acl_cap_widget = CardWidget()
-        self.acl_cap_widget.setStyleSheet(f"background: {colors.PANEL}; border: 1px solid {colors.LINE}; border-radius: 8px;")
-        ac_lay = QHBoxLayout(self.acl_cap_widget)
-        ac_lay.setContentsMargins(16, 14, 16, 16)
-        ac_lay.setSpacing(16)
+    def set_bits(self, bits: float) -> None:
+        self._bits = bits
+        self.update()
 
-        # Left: ACL Column Decomposition
-        acl_box = QVBoxLayout()
-        acl_title = BodyLabel("Access Control Lists (ACL) — Object Centric")
-        acl_title.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {colors.TEXT};")
-        acl_box.addWidget(acl_title)
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        w = self.width()
+        track = QRectF(0, 4, w, 8)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(T.INSET))
+        p.drawRoundedRect(track, 4, 4)
+        frac = min(self._bits / 100, 1.0)
+        if frac > 0:
+            p.setBrush(QColor(T.AMBER))
+            p.drawRoundedRect(QRectF(0, 4, max(8.0, w * frac), 8), 4, 4)
+        p.setFont(T.mono_font(10, medium=False))
+        for t in self.TICKS:
+            x = w * t / 100
+            p.setPen(QPen(QColor(T.LINE), 1))
+            p.drawLine(int(x), 16, int(x), 22)
+            p.setPen(QColor(T.TEXT3))
+            p.drawText(QRectF(x - 20, 22, 40, 16), Qt.AlignCenter, f"{t}")
 
-        acl_ctrl = QHBoxLayout()
-        acl_ctrl.addWidget(BodyLabel("Select Object:"))
-        self.combo_acl_obj = ComboBox()
-        for obj in self.matrix_sim.objects:
-            self.combo_acl_obj.addItem(obj)
-        self.combo_acl_obj.currentTextChanged.connect(self._refresh_acl_list)
-        acl_ctrl.addWidget(self.combo_acl_obj, 1)
-        acl_box.addLayout(acl_ctrl)
 
-        self.acl_list_widget = QListWidget()
-        self.acl_list_widget.setStyleSheet(
-            f"background: {colors.INSET}; color: {colors.TEXT}; border: 1px solid {colors.LINE}; border-radius: 4px; padding: 6px;"
-        )
-        acl_box.addWidget(self.acl_list_widget)
-        ac_lay.addLayout(acl_box, 1)
+class ProtectionSecurityPage(PageShell):
+    def __init__(self, parent=None):
+        super().__init__("protectionSecurity", "Protection and security",
+                         "Who may touch what: access matrices, file permission bits and "
+                         "password strength", parent=parent)
+        self.tabs = Segmented(TABS)
+        self.header_row.addWidget(self.tabs, 0, Qt.AlignBottom)
+        self.panes = [self._build_matrix(), self._build_perms(), self._build_password()]
+        for pane in self.panes:
+            self.content.addWidget(pane)
+        self.content.addStretch()
+        self.tabs.currentIndexChanged.connect(self._switch)
+        self._switch(0)
+        self.run_matrix(record=False)
+        self.check_perms(record=False)
+        self._analyze_text()
 
-        # Right: Capability Row Decomposition
-        cap_box = QVBoxLayout()
-        cap_title = BodyLabel("Capability Lists (C-Lists) — Domain Centric")
-        cap_title.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {colors.TEXT};")
-        cap_box.addWidget(cap_title)
+    def _switch(self, i: int) -> None:
+        for k, pane in enumerate(self.panes):
+            pane.setVisible(k == i)
 
-        cap_ctrl = QHBoxLayout()
-        cap_ctrl.addWidget(BodyLabel("Select Domain:"))
-        self.combo_cap_dom = ComboBox()
-        for dom in self.matrix_sim.domains:
-            self.combo_cap_dom.addItem(dom)
-        self.combo_cap_dom.currentTextChanged.connect(self._refresh_cap_list)
-        cap_ctrl.addWidget(self.combo_cap_dom, 1)
-        cap_box.addLayout(cap_ctrl)
+    def _error(self, msg: str) -> None:
+        InfoBar.error("Invalid input", msg, duration=4000,
+                      position=InfoBarPosition.TOP, parent=self.window())
 
-        self.cap_list_widget = QListWidget()
-        self.cap_list_widget.setStyleSheet(
-            f"background: {colors.INSET}; color: {colors.TEXT}; border: 1px solid {colors.LINE}; border-radius: 4px; padding: 6px;"
-        )
-        cap_box.addWidget(self.cap_list_widget)
-        ac_lay.addLayout(cap_box, 1)
+    # ── access matrix ──────────────────────────────────────────────────────
 
-        self.acl_cap_widget.hide()
-        self.view_container.addWidget(self.acl_cap_widget)
+    def _build_matrix(self) -> QWidget:
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(16)
+        self.ctrl = PlaybackController(self)
+        self.matrix_table = make_table(["Domain"] + OBJECTS,
+                                       [Qt.AlignLeft] + [Qt.AlignCenter] * len(OBJECTS),
+                                       editable=True)
+        self.matrix_table.setRowCount(len(DOMAINS))
+        for r, d in enumerate(DOMAINS):
+            it = table_item(d, Qt.AlignLeft)
+            it.setFlags(Qt.ItemIsEnabled)
+            self.matrix_table.setItem(r, 0, it)
+        self._fill_matrix_table()
+        fit_table(self.matrix_table)
+        self.requests = text_input(SAMPLE_REQUESTS, width=560)
+        self.matrix_run = button("Run requests", "primary", 36)
+        self.matrix_reset = button("Reset sample", height=36)
+        inp, il = panel()
+        il.addWidget(label("Rights per cell: r read, w write, x execute, o owner "
+                           "(owners may grant and revoke). Double-click a cell to edit",
+                           "caption"))
+        il.addWidget(self.matrix_table)
+        il.addLayout(inputs_row(field("Requests: <domain> read <object>, "
+                                      "<domain> grant r <object> <domain>, "
+                                      "<domain> revoke r <object> <domain>", self.requests),
+                                action=self.matrix_run))
+        il.addWidget(self.matrix_reset, 0, Qt.AlignLeft)
+        lay.addWidget(inp)
 
-        # ── 3. RBAC View ──────────────────────────────────────────
-        self.rbac_widget = CardWidget()
-        self.rbac_widget.setStyleSheet(f"background: {colors.PANEL}; border: 1px solid {colors.LINE}; border-radius: 8px;")
-        rb_lay = QHBoxLayout(self.rbac_widget)
-        rb_lay.setContentsMargins(16, 14, 16, 16)
-        rb_lay.setSpacing(16)
+        self.grid = AccessGrid()
+        self.matrix_verdict = label("Press Run requests")
+        self.matrix_verdict.setTextFormat(Qt.RichText)
+        self.matrix_verdict.setWordWrap(True)
+        self.transport = TransportBar(self.ctrl)
+        stage, sl = panel()
+        sl.addWidget(label("Access matrix", "sectionTitle"))
+        for w in (self.grid, self.matrix_verdict, divider(), self.transport):
+            sl.addWidget(w)
+        lay.addWidget(stage)
 
-        # User -> Role assignments
-        u_box = QVBoxLayout()
-        u_title = BodyLabel("1. User-to-Role Assignment")
-        u_title.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {colors.TEXT};")
-        u_box.addWidget(u_title)
+        self.mfig = {k: Figure(t) for k, t in (("granted", "Granted"), ("denied", "Denied"),
+                                               ("matrix_changes", "Matrix changes"))}
+        figs, fl = panel()
+        fl.addWidget(FigureGrid(list(self.mfig.values())))
+        lay.addWidget(figs)
 
-        self.rbac_user_table = TableWidget()
-        self.rbac_user_table.setColumnCount(2)
-        self.rbac_user_table.setHorizontalHeaderLabels(["User", "Assigned Roles"])
-        self.rbac_user_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.rbac_user_table.setStyleSheet(
-            f"QTableWidget {{ background: {colors.INSET}; gridline-color: {colors.LINE}; border: none; }}"
-            f"QHeaderView::section {{ background: {colors.PANEL}; color: {colors.TEXT2}; font-weight: bold; padding: 4px; border: 1px solid {colors.LINE}; }}"
-        )
-        u_box.addWidget(self.rbac_user_table)
-        rb_lay.addLayout(u_box, 1)
+        self.acl_label = self._mono_label()
+        self.cap_label = self._mono_label()
+        lay.addWidget(ResponsiveGrid([
+            self._block("Access lists, one per object", self.acl_label),
+            self._block("Capability lists, one per domain", self.cap_label)],
+            min_item_width=300, align_top=True))
 
-        # Role -> Permission assignments
-        r_box = QVBoxLayout()
-        r_title = BodyLabel("2. Role-to-Permissions Policy")
-        r_title.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {colors.TEXT};")
-        r_box.addWidget(r_title)
+        self.matrix_run.clicked.connect(self.run_matrix)
+        self.matrix_reset.clicked.connect(self._reset_matrix)
+        self.ctrl.step_changed.connect(self._show_matrix_step)
+        self._access = None
+        self._start = ()
+        return box
 
-        self.rbac_perm_table = TableWidget()
-        self.rbac_perm_table.setColumnCount(3)
-        self.rbac_perm_table.setHorizontalHeaderLabels(["Role", "Target Resource", "Permissions"])
-        self.rbac_perm_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.rbac_perm_table.setStyleSheet(
-            f"QTableWidget {{ background: {colors.INSET}; gridline-color: {colors.LINE}; border: none; }}"
-            f"QHeaderView::section {{ background: {colors.PANEL}; color: {colors.TEXT2}; font-weight: bold; padding: 4px; border: 1px solid {colors.LINE}; }}"
-        )
-        r_box.addWidget(self.rbac_perm_table)
-        rb_lay.addLayout(r_box, 2)
+    @staticmethod
+    def _mono_label() -> QLabel:
+        lb = QLabel()
+        lb.setFont(T.mono_font(13, medium=False))
+        lb.setTextFormat(Qt.RichText)
+        lb.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        return lb
 
-        self.rbac_widget.hide()
-        self.view_container.addWidget(self.rbac_widget)
+    @staticmethod
+    def _block(title: str, body: QWidget) -> QWidget:
+        frame, lay = panel()
+        frame.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        lay.addWidget(label(title, "sectionTitle"))
+        lay.addWidget(body)
+        return frame
 
-        root.addLayout(self.view_container)
+    def _fill_matrix_table(self) -> None:
+        for r, row in enumerate(SAMPLE_MATRIX):
+            for c, v in enumerate(row):
+                self.matrix_table.setItem(r, c + 1, table_item(v, Qt.AlignCenter))
 
-        # ── Bottom: Live Security Verification Tester & Audit Trail ───
-        audit_card = CardWidget()
-        audit_card.setStyleSheet(f"background: {colors.PANEL}; border: 1px solid {colors.LINE}; border-radius: 8px;")
-        audit_lay = QVBoxLayout(audit_card)
-        audit_lay.setContentsMargins(16, 14, 16, 16)
-        audit_lay.setSpacing(12)
+    def _reset_matrix(self) -> None:
+        self._fill_matrix_table()
+        self.requests.setText(SAMPLE_REQUESTS)
+        self.run_matrix(record=False)
 
-        a_title = BodyLabel("Live Access Request Verification & Audit Engine")
-        a_title.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {colors.TEXT};")
-        audit_lay.addWidget(a_title)
-
-        ctrl_row = QHBoxLayout()
-        ctrl_row.setSpacing(10)
-
-        # Model to test
-        ctrl_row.addWidget(BodyLabel("Model:"))
-        self.combo_eval_model = ComboBox()
-        self.combo_eval_model.addItems(["Access Matrix", "ACL", "Capability List", "RBAC"])
-        self.combo_eval_model.currentTextChanged.connect(self._on_eval_model_changed)
-        ctrl_row.addWidget(self.combo_eval_model)
-
-        # Subject
-        self.lbl_subj = BodyLabel("Domain:")
-        ctrl_row.addWidget(self.lbl_subj)
-        self.combo_subj = ComboBox()
-        for dom in self.matrix_sim.domains:
-            self.combo_subj.addItem(dom)
-        ctrl_row.addWidget(self.combo_subj)
-
-        # Target Resource
-        ctrl_row.addWidget(BodyLabel("Resource:"))
-        self.combo_obj = ComboBox()
-        for o in self.matrix_sim.objects:
-            self.combo_obj.addItem(o)
-        ctrl_row.addWidget(self.combo_obj)
-
-        # Operation
-        ctrl_row.addWidget(BodyLabel("Operation:"))
-        self.combo_op = ComboBox()
-        self.combo_op.addItems(["Read", "Write", "Execute"])
-        ctrl_row.addWidget(self.combo_op)
-
-        # Evaluate button
-        self.btn_eval = PrimaryPushButton("Audit & Verify Access")
-        self.btn_eval.clicked.connect(self._on_evaluate_access)
-        ctrl_row.addWidget(self.btn_eval)
-        ctrl_row.addStretch()
-
-        audit_lay.addLayout(ctrl_row)
-
-        # Audit verdict & step logs
-        res_row = QHBoxLayout()
-        res_row.setSpacing(14)
-
-        self.verdict_box = QFrame()
-        self.verdict_box.setFixedWidth(220)
-        self.verdict_box.setStyleSheet(
-            f"background: {colors.INSET}; border: 1px solid {colors.LINE}; border-radius: 6px;"
-        )
-        vbox_in = QVBoxLayout(self.verdict_box)
-        vbox_in.setAlignment(Qt.AlignCenter)
-        self.lbl_verdict_badge = QLabel("WAITING")
-        self.lbl_verdict_badge.setStyleSheet(
-            f"font-size: 16px; font-weight: bold; color: {colors.TEXT2};"
-        )
-        self.lbl_verdict_detail = QLabel("Submit request to audit")
-        self.lbl_verdict_detail.setStyleSheet(f"font-size: 11px; color: {colors.TEXT3};")
-        vbox_in.addWidget(self.lbl_verdict_badge, 0, Qt.AlignCenter)
-        vbox_in.addWidget(self.lbl_verdict_detail, 0, Qt.AlignCenter)
-        res_row.addWidget(self.verdict_box)
-
-        # Audit steps trace
-        self.audit_trace_list = QListWidget()
-        self.audit_trace_list.setFixedHeight(110)
-        self.audit_trace_list.setStyleSheet(
-            f"background: {colors.INSET}; color: {colors.TEXT}; border: 1px solid {colors.LINE}; border-radius: 6px; font-family: 'Cascadia Mono'; font-size: 11px;"
-        )
-        res_row.addWidget(self.audit_trace_list, 1)
-
-        audit_lay.addLayout(res_row)
-        root.addWidget(audit_card)
-
-        self._audit_count = 0
-        self._refresh_acl_list()
-        self._refresh_cap_list()
-
-    def _switch_tab(self, idx: int):
-        self.matrix_view_widget.setVisible(idx == 0)
-        self.acl_cap_widget.setVisible(idx == 1)
-        self.rbac_widget.setVisible(idx == 2)
-
-    def _on_eval_model_changed(self, model: str):
-        self.combo_subj.clear()
-        if model == "RBAC":
-            self.lbl_subj.setText("User:")
-            for u in self.rbac_sim.users:
-                self.combo_subj.addItem(u)
-        else:
-            self.lbl_subj.setText("Domain:")
-            for d in self.matrix_sim.domains:
-                self.combo_subj.addItem(d)
-
-    def _refresh_matrix_table(self):
-        self.matrix_table.blockSignals(True)
-        self.matrix_table.setColumnCount(len(self.matrix_sim.objects))
-        self.matrix_table.setHorizontalHeaderLabels(self.matrix_sim.objects)
-        self.matrix_table.setRowCount(len(self.matrix_sim.domains))
-        self.matrix_table.setVerticalHeaderLabels(self.matrix_sim.domains)
-
-        for r, dom in enumerate(self.matrix_sim.domains):
-            for c, obj in enumerate(self.matrix_sim.objects):
-                rights = self.matrix_sim.get_rights(dom, obj)
-                text = " ".join(sorted(list(rights))) if rights else "-"
-                item = QTableWidgetItem(text)
-                item.setTextAlignment(Qt.AlignCenter)
+    def _read_matrix(self) -> dict:
+        matrix = {}
+        for r, d in enumerate(DOMAINS):
+            for c, o in enumerate(OBJECTS):
+                item = self.matrix_table.item(r, c + 1)
+                rights = parse_rights(item.text() if item else "")
                 if rights:
-                    item.setForeground(QColor(colors.GOLDEN))
-                else:
-                    item.setForeground(QColor(colors.TEXT3))
-                self.matrix_table.setItem(r, c, item)
+                    matrix[(d, o)] = rights
+        return matrix
 
-        self.matrix_table.blockSignals(False)
-
-    def _on_matrix_cell_changed(self, row: int, col: int):
-        dom = self.matrix_sim.domains[row]
-        obj = self.matrix_sim.objects[col]
-        item = self.matrix_table.item(row, col)
-        raw_text = item.text().upper().replace(",", " ").replace("-", "")
-        rights = set(raw_text.split())
-        self.matrix_sim.set_rights(dom, obj, rights)
-        self._refresh_matrix_table()
-        self._refresh_acl_list()
-        self._refresh_cap_list()
-
-    def _refresh_acl_list(self):
-        self.acl_list_widget.clear()
-        obj = self.combo_acl_obj.currentText()
-        if not obj:
+    def run_matrix(self, record: bool = True) -> None:
+        try:
+            matrix = self._read_matrix()
+            reqs = parse_requests(self.requests.text())
+            t0 = time.perf_counter()
+            res = run_requests(DOMAINS, OBJECTS, matrix, reqs)
+            ms = (time.perf_counter() - t0) * 1000
+        except ValueError as e:
+            self._error(str(e))
             return
-        acl = self.matrix_sim.get_acl_for_object(obj)
-        if not acl:
-            item = QListWidgetItem("No permissions granted (Default Deny)")
-            item.setForeground(QColor(colors.TEXT3))
-            self.acl_list_widget.addItem(item)
+        self._access = res
+        self._matrix0 = matrix
+        self._start = tuple(tuple(rights_text(matrix.get((d, o), frozenset())) for o in OBJECTS)
+                            for d in DOMAINS)
+        if record is not False:
+            get_history().record("Protection & Security", "Access matrix",
+                                 {"requests": [list(r) for r in reqs]}, res.metrics, ms)
+        for k, f in self.mfig.items():
+            f.set(f"{res.metrics[k]:.0f}")
+        self.transport.set_total(len(res.steps) + 1)
+        self.ctrl.load(len(res.steps) + 1)
+        self._show_matrix_step(0)
+
+    def _show_matrix_step(self, i: int) -> None:
+        res = self._access
+        if not res:
             return
-
-        for dom, rights in acl:
-            item_text = f"  [{dom}]  ──>  Permissions: {', '.join(sorted(list(rights)))}"
-            item = QListWidgetItem(item_text)
-            item.setForeground(QColor(colors.GOLDEN))
-            self.acl_list_widget.addItem(item)
-
-    def _refresh_cap_list(self):
-        self.cap_list_widget.clear()
-        dom = self.combo_cap_dom.currentText()
-        if not dom:
-            return
-        clist = self.matrix_sim.get_capability_list_for_domain(dom)
-        if not clist:
-            item = QListWidgetItem("No capability tickets held (Default Deny)")
-            item.setForeground(QColor(colors.TEXT3))
-            self.cap_list_widget.addItem(item)
-            return
-
-        for obj, rights in clist:
-            item_text = f"  Ticket: {obj}  ──>  Rights: {', '.join(sorted(list(rights)))}"
-            item = QListWidgetItem(item_text)
-            item.setForeground(QColor(colors.SUCCESS))
-            self.cap_list_widget.addItem(item)
-
-    def _refresh_rbac_views(self):
-        # Users
-        self.rbac_user_table.setRowCount(0)
-        for r, u in enumerate(self.rbac_sim.users):
-            self.rbac_user_table.insertRow(r)
-            self.rbac_user_table.setItem(r, 0, QTableWidgetItem(u))
-            roles = self.rbac_sim.get_user_roles(u)
-            item_roles = QTableWidgetItem(", ".join(sorted(list(roles))))
-            item_roles.setForeground(QColor(colors.GOLDEN))
-            self.rbac_user_table.setItem(r, 1, item_roles)
-
-        # Roles
-        self.rbac_perm_table.setRowCount(0)
-        row = 0
-        for (role, obj), perms in self.rbac_sim.role_permissions.items():
-            self.rbac_perm_table.insertRow(row)
-            self.rbac_perm_table.setItem(row, 0, QTableWidgetItem(role))
-            self.rbac_perm_table.setItem(row, 1, QTableWidgetItem(obj))
-            item_p = QTableWidgetItem(", ".join(sorted(list(perms))))
-            item_p.setForeground(QColor(colors.SUCCESS))
-            self.rbac_perm_table.setItem(row, 2, item_p)
-            row += 1
-
-    def _on_evaluate_access(self):
-        model = self.combo_eval_model.currentText()
-        subj = self.combo_subj.currentText()
-        obj = self.combo_obj.currentText()
-        op = self.combo_op.currentText()
-
-        if not subj or not obj:
-            return
-
-        if model == "RBAC":
-            res = self.rbac_sim.check_access(subj, obj, op)
+        if i == 0:
+            now, prev, cell, ok = self._start, (), None, True
+            self.matrix_verdict.setText("Starting matrix. Step forward to apply the first request")
         else:
-            res = self.matrix_sim.check_access(subj, obj, op, model_type=model)
+            s = res.steps[i - 1]
+            now = s.matrix
+            prev = res.steps[i - 2].matrix if i > 1 else self._start
+            cell, ok = s.cell, s.granted
+            colour = T.SUCCESS if ok else T.ERROR
+            self.matrix_verdict.setText(
+                f'<span style="color:{colour}">{"Granted" if ok else "Denied"}</span>'
+                f'&nbsp;&nbsp;<span style="font-family:monospace">{escape(s.text)}</span>'
+                f'&nbsp;&nbsp;{escape(s.reason)}')
+        self.grid.set_data(DOMAINS, OBJECTS, now, prev, cell, ok)
+        matrix = {(d, o): parse_rights(now[r][c]) for r, d in enumerate(DOMAINS)
+                  for c, o in enumerate(OBJECTS) if now[r][c]}
+        self.acl_label.setText("<br>".join(self._line(o, acl(DOMAINS, OBJECTS, matrix, o))
+                                           for o in OBJECTS))
+        self.cap_label.setText("<br>".join(
+            self._line(d, capabilities(DOMAINS, OBJECTS, matrix, d)) for d in DOMAINS))
 
-        self._audit_count += 1
-        self.stat_audits.set_value(str(self._audit_count))
+    @staticmethod
+    def _line(name: str, pairs: list[tuple[str, str]]) -> str:
+        body = ",&nbsp; ".join(f"{escape(a)}&nbsp;<span style='color:{T.AMBER}'>{escape(r)}</span>"
+                               for a, r in pairs) or f"<span style='color:{T.TEXT3}'>none</span>"
+        return f"<span style='color:{T.TEXT}'>{escape(name)}</span>&nbsp;&nbsp;{body}"
 
-        # Update verdict display
-        if res.granted:
-            self.lbl_verdict_badge.setText("ACCESS GRANTED")
-            self.lbl_verdict_badge.setStyleSheet(f"font-size: 15px; font-weight: bold; color: {colors.SUCCESS};")
-            self.lbl_verdict_detail.setText(f"Authorized: {subj} -> {op} on {obj}")
-            self.verdict_box.setStyleSheet(f"background: {colors.SUCCESS_DIM}; border: 1px solid {colors.SUCCESS}; border-radius: 6px;")
-            InfoBar.success("Access Granted", f"Request authorized under {model} policy.", parent=self, position=InfoBarPosition.TOP)
-        else:
-            self.lbl_verdict_badge.setText("ACCESS DENIED")
-            self.lbl_verdict_badge.setStyleSheet(f"font-size: 15px; font-weight: bold; color: {colors.ERROR};")
-            self.lbl_verdict_detail.setText(f"Missing permissions for {op}")
-            self.verdict_box.setStyleSheet(f"background: {colors.ERROR_DIM}; border: 1px solid {colors.ERROR}; border-radius: 6px;")
-            InfoBar.error("Access Denied", f"Request forbidden under {model} policy.", parent=self, position=InfoBarPosition.TOP)
+    # ── file permissions ───────────────────────────────────────────────────
 
-        # Update trace list
-        self.audit_trace_list.clear()
-        for step in res.audit_trail:
-            self.audit_trace_list.addItem(step)
+    def _build_perms(self) -> QWidget:
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(16)
+        self.f_owner = SpinField(0, 65535, 1000)
+        self.f_group = SpinField(0, 65535, 100)
+        self.f_mode = text_input("640", width=130)
+        self.u_uid = SpinField(0, 65535, 1001)
+        self.u_gids = text_input("100 200", width=130)
+        self.right = Segmented(["r", "w", "x"])
+        self.perm_run = button("Check access", "primary", 36)
+        inp, il = panel()
+        il.addWidget(label("The first matching class decides: owner, then group, then other. "
+                           "Root bypasses read and write", "caption"))
+        il.addLayout(inputs_row(field("File owner (uid)", self.f_owner),
+                                field("File group (gid)", self.f_group),
+                                field("Mode: 640 or rw-r-----", self.f_mode)))
+        il.addLayout(inputs_row(field("User (uid)", self.u_uid),
+                                field("User groups (gids)", self.u_gids),
+                                field("Wants to", self.right), action=self.perm_run))
+        lay.addWidget(inp)
+
+        self.bits = ModeBits()
+        self.perm_verdict = label("")
+        self.perm_verdict.setTextFormat(Qt.RichText)
+        self.perm_verdict.setWordWrap(True)
+        stage, sl = panel()
+        sl.addWidget(label("Permission bits", "sectionTitle"))
+        sl.addWidget(self.bits)
+        sl.addWidget(self.perm_verdict)
+        lay.addWidget(stage)
+
+        self.pfig = {k: Figure(t) for k, t in (("oct", "Octal"), ("sym", "Symbolic"),
+                                               ("cls", "Matched class"), ("res", "Result"))}
+        figs, fl = panel()
+        fl.addWidget(FigureGrid(list(self.pfig.values())))
+        lay.addWidget(figs)
+
+        self.umask = text_input("022", width=110)
+        self.umask_file = Figure("New file (base 666)")
+        self.umask_dir = Figure("New directory (base 777)")
+        um, ul = panel()
+        ul.addWidget(label("umask", "sectionTitle"))
+        ul.addLayout(inputs_row(field("umask (octal)", self.umask)))
+        ul.addWidget(FigureGrid([self.umask_file, self.umask_dir]))
+        lay.addWidget(um)
+
+        self.perm_run.clicked.connect(self.check_perms)
+        self.umask.textChanged.connect(self._update_umask)
+        self.f_mode.returnPressed.connect(self.check_perms)
+        return box
+
+    def check_perms(self, record: bool = True) -> None:
+        try:
+            mode = parse_mode(self.f_mode.text())
+            gids = ints(self.u_gids.text(), "User groups") if self.u_gids.text().strip() else []
+            right = self.right.currentText() or "r"
+            t0 = time.perf_counter()
+            ok, cls, why = check_access(mode, self.f_owner.value(), self.f_group.value(),
+                                        self.u_uid.value(), gids, right)
+            ms = (time.perf_counter() - t0) * 1000
+        except ValueError as e:
+            self._error(str(e))
+            return
+        self.bits.set_data(mode, cls, right)
+        colour = T.SUCCESS if ok else T.ERROR
+        self.perm_verdict.setText(f'<span style="color:{colour}">{"Allowed" if ok else "Denied"}'
+                                  f'</span>&nbsp;&nbsp;{escape(why)}')
+        self.pfig["oct"].set(to_octal(mode))
+        self.pfig["sym"].set(to_symbolic(mode))
+        self.pfig["cls"].set(cls)
+        self.pfig["res"].set("Allowed" if ok else "Denied")
+        self._update_umask()
+        if record is not False:
+            get_history().record("Protection & Security", "File permissions",
+                                 {"mode": to_octal(mode), "right": right},
+                                 {"granted": float(ok)}, ms)
+
+    def _update_umask(self) -> None:
+        try:
+            um = int(self.umask.text() or "0", 8)
+        except ValueError:
+            self.umask_file.set("-")
+            self.umask_dir.set("-")
+            return
+        for fig, base in ((self.umask_file, 0o666), (self.umask_dir, 0o777)):
+            mode = apply_umask(base, um)
+            fig.set(f"{to_octal(mode)}  {to_symbolic(mode)}")
+
+    # ── passwords ──────────────────────────────────────────────────────────
+
+    def _build_password(self) -> QWidget:
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(16)
+        self.pw = text_input("Tr0ub4dor&3", "Type a made-up password", width=360)
+        self.pw_run = button("Hash it", "primary", 36)
+        inp, il = panel()
+        il.addLayout(inputs_row(field("Practice password (stays on this computer, "
+                                      "never saved)", self.pw), action=self.pw_run))
+        lay.addWidget(inp)
+
+        self.bar = StrengthBar()
+        self.pfigs = {k: Figure(t) for k, t in (("len", "Length"), ("set", "Alphabet size"),
+                                                ("bits", "Entropy"), ("str", "Strength"))}
+        figs, fl = panel()
+        fl.addWidget(FigureGrid(list(self.pfigs.values())))
+        fl.addWidget(self.bar)
+        fl.addWidget(label("Entropy in bits. An upper bound: words and patterns are much weaker",
+                           "caption"))
+        lay.addWidget(figs)
+
+        self.attack = make_table(["Attacker", "Guesses per second", "Average time to crack"],
+                                 [Qt.AlignLeft, Qt.AlignRight, Qt.AlignRight])
+        self.attack.setRowCount(len(ATTACKERS))
+        fit_table(self.attack)
+        head = self.attack.horizontalHeader()
+        head.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        head.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        head.setSectionResizeMode(2, QHeaderView.Stretch)
+        self.hash_label = self._mono_label()
+        self.hash_label.setWordWrap(True)
+        lay.addWidget(ResponsiveGrid([
+            self._block("Time to crack", self.attack),
+            self._block("Salted hashing (PBKDF2-SHA256)", self.hash_label)],
+            min_item_width=440, align_top=True))
+
+        self.pw.textChanged.connect(self._analyze_text)
+        self.pw_run.clicked.connect(self.hash_it)
+        self.pw.returnPressed.connect(self.hash_it)
+        self._salted = None
+        return box
+
+    def _analyze_text(self) -> None:
+        pw = self.pw.text()
+        bits = entropy_bits(pw)
+        self.pfigs["len"].set(str(len(pw)))
+        self.pfigs["set"].set(str(charset_size(pw)))
+        self.pfigs["bits"].set(f"{bits:.1f}", "bits")
+        self.pfigs["str"].set(strength(bits) if pw else "-")
+        self.bar.set_bits(bits)
+        for r, (name, rate) in enumerate(ATTACKERS):
+            when = format_duration(crack_seconds(bits, rate)) if pw else "-"
+            vals = (name, f"{rate:,.0f}", when)
+            for c, v in enumerate(vals):
+                self.attack.setItem(r, c, table_item(v, Qt.AlignLeft if c == 0 else Qt.AlignRight))
+        self.hash_label.setText(
+            f"<span style='color:{T.TEXT3}'>Press Hash it to salt and hash this password "
+            f"twice</span>")
+
+    def hash_it(self) -> None:
+        pw = self.pw.text()
+        if not pw:
+            self._error("Type a password first")
+            return
+        t0 = time.perf_counter()
+        s1, h1 = hash_password(pw)
+        s2, h2 = hash_password(pw)
+        good = verify_password(pw, s1, h1)
+        bad = verify_password(pw + "x", s1, h1)
+        ms = (time.perf_counter() - t0) * 1000
+
+        def row(tag: str, salt: str, digest: str) -> str:
+            return (f"<span style='color:{T.TEXT2}'>{tag}</span><br>"
+                    f"salt&nbsp;&nbsp;{salt[:16]}...<br>"
+                    f"hash&nbsp;&nbsp;<span style='color:{T.AMBER}'>{digest[:32]}...</span>")
+
+        self.hash_label.setText(
+            row("Same password, first salt", s1, h1) + "<br><br>" +
+            row("Same password, second salt", s2, h2) + "<br><br>" +
+            f"<span style='color:{T.TEXT2}'>Different salts give different hashes, so one "
+            f"precomputed table cannot crack every account.</span><br>"
+            f"Right password verifies: <span style='color:{T.SUCCESS}'>{good}</span>"
+            f"&nbsp;&nbsp;Wrong password verifies: <span style='color:{T.ERROR}'>{bad}</span>")
+        bits = entropy_bits(pw)
+        get_history().record("Protection & Security", "Password strength",
+                             {"length": len(pw)}, {"entropy_bits": bits}, ms)
