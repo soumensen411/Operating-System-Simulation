@@ -52,7 +52,11 @@ def _replace_colors(value: str, replacements: dict[str, str]) -> str:
 
 
 def is_dark_theme() -> bool:
-    return bool(_SETTINGS.value("theme/dark", True, type=bool))
+    val = _SETTINGS.value("theme/dark", None)
+    if val is not None:
+        return str(val).lower() in ("true", "1") if not isinstance(val, bool) else val
+    return _DARK
+
 
 
 def apply_theme(dark: bool | None = None) -> None:
