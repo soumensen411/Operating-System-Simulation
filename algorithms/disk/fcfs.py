@@ -1,7 +1,7 @@
 """First-Come, First-Served disk scheduling."""
 from __future__ import annotations
 
-from core.models import DiskStep, DiskResult
+from core.models import DiskResult, DiskStep
 
 
 def disk_fcfs(

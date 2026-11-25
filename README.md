@@ -158,6 +158,8 @@ The database is created on demand. History includes the module and algorithm, se
 
 ## Tests and code quality
 
+Tests use a throwaway history database (`OSSIM_DB_PATH`, set in `tests/conftest.py`), so running them never touches your real `data/os_simulator.db`. Headless runs need `QT_QPA_PLATFORM=offscreen`. See `AUDIT_REPORT.md` for the verification report.
+
 Install `requirements-dev.txt`, then run from the repository root:
 
 ```powershell

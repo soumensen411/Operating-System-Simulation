@@ -1,5 +1,6 @@
 """Paging: page table, frame table, internal fragmentation, address translation."""
 from __future__ import annotations
+
 from dataclasses import dataclass
 from math import ceil
 

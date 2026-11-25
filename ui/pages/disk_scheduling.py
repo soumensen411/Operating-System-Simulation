@@ -2,19 +2,25 @@
 from __future__ import annotations
 
 import time
-from PySide6.QtCore import QPointF, QPropertyAnimation, QRectF, Qt, QTimer, Property
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen, QPolygonF, QRadialGradient
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
-from qfluentwidgets import (BodyLabel, CardWidget, ComboBox, InfoBar, InfoBarPosition,
-                            LineEdit, PrimaryPushButton, PushButton, SubtitleLabel)
+
+from PySide6.QtCore import Property, QPointF, QPropertyAnimation, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen, QPolygonF
+from PySide6.QtWidgets import QHBoxLayout, QWidget
+from qfluentwidgets import (
+    ComboBox,
+    InfoBar,
+    InfoBarPosition,
+)
+
 from algorithms.disk import ALGORITHMS, simulate_disk
 from services.history_service import get_history
 from services.playback_controller import PlaybackController
 from styles import colors
-from ui.components.scroll_page import make_scrollable
+from ui.components.page_shell import PageShell
 from ui.components.simulation_controls import SimulationControls
 from ui.components.spin_box import SpinBox
 from ui.components.stat_card import StatCard
+from ui.components.widgets import button, divider, label, panel, text_input
 
 
 class DiskArmVisualizer(QWidget):
@@ -204,53 +210,38 @@ class DiskArmVisualizer(QWidget):
             p.drawPolygon(tri)
 
 
-class DiskSchedulingPage(QWidget):
+class DiskSchedulingPage(PageShell):
     def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("disk")
+        super().__init__(
+            "disk", "Disk scheduling",
+            "Compare FCFS, SSTF, SCAN, C-SCAN, LOOK and C-LOOK on the same request queue",
+            parent=parent)
         self.result = None
         self.ctrl = PlaybackController(self)
+        root = self.content
 
-        root = make_scrollable(self, "diskScheduling")
-        root.addWidget(SubtitleLabel("Disk Scheduling"))
-
-        # Config card
-        card = CardWidget()
-        cl = QVBoxLayout(card)
-        cl.setSpacing(12)
-        cl.addWidget(SubtitleLabel("Configuration"))
+        # Configuration
+        card, cl = panel()
+        cl.addWidget(label("Configuration", "sectionTitle"))
 
         bar = QHBoxLayout()
+        bar.setSpacing(12)
         self.algo = ComboBox()
         self.algo.addItems(list(ALGORITHMS))
-
-        self.head_spin = SpinBox()
-        self.head_spin.setRange(0, 999)
-        self.head_spin.setValue(53)
-        self.head_spin.setFixedWidth(100)
-
-        self.disk_size_spin = SpinBox()
-        self.disk_size_spin.setRange(10, 10000)
-        self.disk_size_spin.setValue(200)
-        self.disk_size_spin.setFixedWidth(100)
-
-        self.requests_edit = LineEdit()
-        self.requests_edit.setText("98 183 37 122 14 124 65 67")
-        self.requests_edit.setMinimumWidth(280)
-
+        self.head_spin = SpinBox(0, 199, 53)
+        self.disk_size_spin = SpinBox(10, 10000, 200)
+        self.requests_edit = text_input("98 183 37 122 14 124 65 67", width=None)
         self.direction = ComboBox()
         self.direction.addItems(["right", "left"])
         self.direction.setFixedWidth(90)
 
-        run_btn = PrimaryPushButton("Run simulation")
-        reset_btn = PushButton("Reset sample")
+        run_btn = button("Run simulation", "primary", 36)
+        reset_btn = button("Reset sample")
 
-        for w in (
-            BodyLabel("Algorithm:"), self.algo,
-            BodyLabel("Head:"), self.head_spin,
-            BodyLabel("Disk size:"), self.disk_size_spin,
-            BodyLabel("Direction:"), self.direction,
-        ):
+        for w in (label("Algorithm", "caption"), self.algo,
+                  label("Head", "caption"), self.head_spin,
+                  label("Disk size", "caption"), self.disk_size_spin,
+                  label("Direction", "caption"), self.direction):
             bar.addWidget(w)
         bar.addStretch()
         bar.addWidget(reset_btn)
@@ -258,33 +249,29 @@ class DiskSchedulingPage(QWidget):
         cl.addLayout(bar)
 
         req_row = QHBoxLayout()
-        req_row.addWidget(BodyLabel("Requests:"))
+        req_row.setSpacing(12)
+        req_row.addWidget(label("Requests", "caption"))
         req_row.addWidget(self.requests_edit, 1)
         cl.addLayout(req_row)
-
+        cl.addWidget(label("Track numbers separated by spaces; each must be between 0 and "
+                           "disk size - 1.", "caption"))
         root.addWidget(card)
 
-        # Visualization card
-        vis_card = CardWidget()
-        vis_lay = QVBoxLayout(vis_card)
-        vis_lay.setSpacing(10)
-        vis_lay.addWidget(SubtitleLabel("Disk Arm Sweep Visualization"))
-
+        # Visualization
+        vis_card, vis_lay = panel()
+        vis_lay.addWidget(label("Head movement", "sectionTitle"))
         self.visualizer = DiskArmVisualizer()
         vis_lay.addWidget(self.visualizer)
-
-        self.status_label = BodyLabel("Press 'Run simulation' to start.")
-        self.status_label.setStyleSheet(f"color: {colors.TEXT2};")
+        self.status_label = label("Press 'Run simulation' to start.", "caption")
         vis_lay.addWidget(self.status_label)
-        vis_lay.addWidget(SimulationControls(self.ctrl))
+        vis_lay.addWidget(divider())
+        self.transport = SimulationControls(self.ctrl)
+        vis_lay.addWidget(self.transport)
         root.addWidget(vis_card)
 
         # Metrics
-        metric_card = CardWidget()
-        metric_lay = QVBoxLayout(metric_card)
-        metric_lay.setSpacing(10)
-        metric_lay.addWidget(SubtitleLabel("Performance Metrics"))
-
+        metric_card, metric_lay = panel()
+        metric_lay.addWidget(label("Performance", "sectionTitle"))
         stats_row = QHBoxLayout()
         self.stat_total = StatCard("Total Seek Distance")
         self.stat_avg = StatCard("Avg Seek Distance")
@@ -293,18 +280,22 @@ class DiskSchedulingPage(QWidget):
             stats_row.addWidget(sc)
         metric_lay.addLayout(stats_row)
         root.addWidget(metric_card)
-
         root.addStretch()
 
         # Connections
         run_btn.clicked.connect(self.run)
         reset_btn.clicked.connect(self._reset_sample)
         self.ctrl.step_changed.connect(self._show_step)
+        self.disk_size_spin.valueChanged.connect(self._sync_head_limit)
+
+    def _sync_head_limit(self, size: int) -> None:
+        """The head must stay on the disk: keep its maximum at disk size - 1."""
+        self.head_spin.setRange(0, size - 1)
 
     def _reset_sample(self):
         self.requests_edit.setText("98 183 37 122 14 124 65 67")
+        self.disk_size_spin.setValue(200)      # first: it limits the head's maximum
         self.head_spin.setValue(53)
-        self.disk_size_spin.setValue(200)
         self.algo.setCurrentText("FCFS")
         self.direction.setCurrentText("right")
 
@@ -343,6 +334,7 @@ class DiskSchedulingPage(QWidget):
 
         self.visualizer.set_result(self.result, disk_size)
         self.ctrl.load(len(self.result.steps))
+        self.transport.set_total(len(self.result.steps))
 
         self.stat_total.set_value(str(self.result.total_seek))
         self.stat_avg.set_value(f"{self.result.avg_seek:.2f}")

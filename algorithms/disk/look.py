@@ -1,7 +1,8 @@
 """LOOK disk scheduling."""
 from __future__ import annotations
 
-from core.models import DiskStep, DiskResult
+from algorithms.disk.common import split_at_head
+from core.models import DiskResult, DiskStep
 
 
 def disk_look(
@@ -23,8 +24,8 @@ def disk_look(
     served: list[int] = []
     current = head
 
-    left = sorted([t for t in requests if t < head], reverse=True)
-    right = sorted([t for t in requests if t >= head])
+    left, right = split_at_head(requests, head, direction)
+    left, right = sorted(left, reverse=True), sorted(right)
 
     if direction == "right":
         ordered = right + left          # serve right ascending, then left descending

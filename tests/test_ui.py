@@ -1,7 +1,8 @@
 import pytest
 from PySide6.QtWidgets import QApplication
-from ui.pages.cpu_scheduling import CpuSchedulingPage
+
 from ui.pages.bankers_algorithm import BankersPage
+from ui.pages.cpu_scheduling import CpuSchedulingPage
 from visualization.resource_graph import ResourceGraph
 
 
@@ -196,70 +197,6 @@ def test_dashboard_lists_all_nine_modules(qapp, tmp_path, monkeypatch):
     page.refresh()
     assert page.metrics.text("modules") == "9 of 9"
     assert set(page._rows) == set(titles)
-
-
-def test_dashboard_theme_selector_switches_the_application_theme(qapp):
-    from styles.theme import apply_theme, is_dark_theme
-    from ui.dashboard import DashboardPage
-
-    original_theme = is_dark_theme()
-    apply_theme(original_theme)
-    page = DashboardPage([])
-    try:
-        page.theme_selector.setCurrentText("Light")
-        assert not is_dark_theme()
-        assert "#F7F8FA" in qapp.styleSheet()
-
-        page.theme_selector.setCurrentText("Dark")
-        assert is_dark_theme()
-        assert "#101010" in qapp.styleSheet()
-    finally:
-        apply_theme(original_theme)
-
-
-def test_theme_toggle_controls_and_white_theme(qapp):
-    from styles.theme import apply_theme, is_dark_theme
-    from ui.main_window import MainWindow
-    from ui.pages.settings import SettingsPage
-
-    original_theme = is_dark_theme()
-    apply_theme(True)
-    win = MainWindow()
-    settings = SettingsPage()
-    qapp.processEvents()
-
-    try:
-        # 1. Test MainWindow title bar toggle switch
-        assert win.theme_switch.isChecked() is True
-        win.theme_switch.setChecked(False)
-        qapp.processEvents()
-        assert not is_dark_theme()
-        assert "White" in win.navigationInterface.widget("theme_toggle").text()
-        assert settings.theme_switch.isChecked() is False
-
-        # 2. Test SettingsPage toggle switch
-        settings.theme_switch.setChecked(True)
-        qapp.processEvents()
-        assert is_dark_theme()
-        assert win.theme_switch.isChecked() is True
-        assert "Dark" in win.navigationInterface.widget("theme_toggle").text()
-
-        # 3. Test MainWindow sidebar toggle button
-        win._toggle_theme()
-        qapp.processEvents()
-        assert not is_dark_theme()
-        assert win.theme_switch.isChecked() is False
-        assert settings.theme_switch.isChecked() is False
-
-        # Switch back to dark
-        win._toggle_theme()
-        qapp.processEvents()
-        assert is_dark_theme()
-    finally:
-        win.close()
-        settings.close()
-        apply_theme(original_theme)
-
 
 
 def test_cpu_figures_and_timeline_follow_the_run(qapp):

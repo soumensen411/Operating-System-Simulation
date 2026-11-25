@@ -1,13 +1,13 @@
 """Tests for process synchronization algorithms."""
 import pytest
+
 from algorithms.synchronization import (
     critical_section,
     producer_consumer,
     readers_writers,
     semaphore,
 )
-from core.models import SyncResult, SyncStep
-
+from core.models import SyncResult
 
 # ── Semaphore ───────────────────────────────────────────────────────
 

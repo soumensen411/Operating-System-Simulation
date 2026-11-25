@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from styles import design as T
-from ui.components.widgets import ROW_H, CenteredEditorDelegate
+from ui.components.widgets import ROW_H
 
 # ── Custom item data role for per-row background colour ─────────────────────
 _ROW_BG_ROLE = Qt.UserRole + 100

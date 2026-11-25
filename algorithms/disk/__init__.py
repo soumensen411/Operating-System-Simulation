@@ -53,4 +53,13 @@ def simulate_disk(
         raise ValueError(f"Unknown algorithm: {algorithm}")
     if not requests:
         raise ValueError("At least one request is required.")
+    if direction not in ("left", "right"):
+        raise ValueError("Direction must be 'left' or 'right'.")
+    if disk_size < 1:
+        raise ValueError("Disk size must be at least 1 track.")
+    if not 0 <= head < disk_size:
+        raise ValueError(f"Head position {head} is outside the disk (0 to {disk_size - 1}).")
+    bad = [t for t in requests if not 0 <= t < disk_size]
+    if bad:
+        raise ValueError(f"Track {bad[0]} is outside the disk (0 to {disk_size - 1}).")
     return _DISPATCH[algorithm](requests, head, direction=direction, disk_size=disk_size)

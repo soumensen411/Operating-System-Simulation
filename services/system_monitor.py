@@ -6,13 +6,16 @@ from __future__ import annotations
 
 import collections
 import ctypes
-from ctypes import wintypes
 import datetime
 import os
 import random
-import time
+from ctypes import wintypes
 from typing import NamedTuple
-import winreg
+
+try:
+    import winreg
+except ImportError:      # not Windows: CPU model/MHz fall back to defaults below
+    winreg = None
 
 from PySide6.QtCore import QObject, QTimer, Signal
 

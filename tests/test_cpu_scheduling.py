@@ -1,6 +1,7 @@
 import pytest
-from core.models import Process
+
 from algorithms.cpu_scheduling.engine import simulate
+from core.models import Process
 
 P = Process
 

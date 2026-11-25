@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
 
 from styles import design as T
+from styles.theme import theme_signals
 from visualization.performance_graph import PerformanceGraph
 
 
@@ -40,6 +41,11 @@ class PerformanceSidebarCard(QFrame):
         text_layout.addStretch()
         layout.addLayout(text_layout)
         self._update_style()
+        theme_signals.changed.connect(self._on_theme_changed)
+
+    def _on_theme_changed(self, _dark: bool) -> None:
+        self._update_style()
+        self.update()
 
     def set_data(self, history: Sequence[float], max_val: float, val_text: str) -> None:
         self.sparkline.set_data(history, max_val)

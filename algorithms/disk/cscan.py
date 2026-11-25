@@ -1,6 +1,7 @@
 """C-SCAN (circular SCAN) disk scheduling."""
 from __future__ import annotations
 
+from algorithms.disk.common import split_at_head
 from core.models import DiskResult, DiskStep
 
 
@@ -25,8 +26,8 @@ def disk_cscan(
     served: list[int] = []
     current = head
 
-    left = sorted(t for t in requests if t < head)
-    right = sorted(t for t in requests if t >= head)
+    left, right = split_at_head(requests, head, direction)
+    left, right = sorted(left), sorted(right)
     last = disk_size - 1
 
     if direction == "right":

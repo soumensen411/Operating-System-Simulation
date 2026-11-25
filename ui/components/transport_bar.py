@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QSlider, QToolButton, QWidget
 
 from services.playback_controller import PlaybackController
 from styles import design as T
+from styles.theme import theme_signals
 
 
 def make_icon(kind: str, color: str, disabled: str = T.TEXT3, px: int = 16) -> QIcon:
@@ -95,8 +96,18 @@ class TransportBar(QWidget):
         self.speed.valueChanged.connect(self._on_speed)
         ctrl.step_changed.connect(self._on_step)
         ctrl.state_changed.connect(self._on_state)
+        theme_signals.changed.connect(self._on_theme_changed)
         ctrl.set_speed(1.0)
         self.set_total(0)
+
+    def _on_theme_changed(self, _dark: bool) -> None:
+        self.step_label.setStyleSheet(f"color:{T.TEXT3};")
+        self.speed_label.setStyleSheet(f"color:{T.TEXT2};")
+        self._icons = {k: make_icon(k, T.ON_AMBER) for k in ("play", "pause")}
+        self.reset_btn.setIcon(make_icon("reset", T.TEXT2))
+        self.prev_btn.setIcon(make_icon("prev", T.TEXT2))
+        self.next_btn.setIcon(make_icon("next", T.TEXT2))
+        self._on_state(self._playing)
 
     def set_total(self, n: int) -> None:
         self._total = n

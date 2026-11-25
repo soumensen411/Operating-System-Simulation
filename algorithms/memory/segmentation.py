@@ -1,6 +1,8 @@
 """Segmentation: place segments contiguously (reusing the allocation strategies) and translate."""
 from __future__ import annotations
+
 from dataclasses import dataclass
+
 from algorithms.memory.allocation import allocate
 
 

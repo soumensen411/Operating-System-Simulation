@@ -1,9 +1,10 @@
 """Animated Gantt Chart with smooth transitions, glow effects, and a pulsing CPU core indicator."""
 from __future__ import annotations
 
-from PySide6.QtCore import QPropertyAnimation, QRectF, Qt, QTimer, Property
+from PySide6.QtCore import Property, QPropertyAnimation, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen, QRadialGradient
 from PySide6.QtWidgets import QWidget
+
 from core.models import CpuResult
 from styles import colors
 
@@ -233,8 +234,8 @@ class GanttChart(QWidget):
             # Triangle marker on top
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(colors.ACCENT))
-            from PySide6.QtGui import QPolygonF
             from PySide6.QtCore import QPointF
+            from PySide6.QtGui import QPolygonF
             tri = QPolygonF([
                 QPointF(marker_x, top - 2),
                 QPointF(marker_x - 5, top - 9),

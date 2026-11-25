@@ -27,11 +27,10 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from qfluentwidgets import ComboBox
 
 from services.history_service import get_history
 from styles import design as T
-from styles.theme import add_theme_listener, apply_theme, is_dark_theme, remove_theme_listener
+from styles.theme import is_dark_theme, theme_signals
 from ui.components.page_shell import PageShell
 from ui.components.widgets import (
     ResponsiveGrid,
@@ -48,17 +47,23 @@ DAY_FMT_SKIP = 5     # "2026-11-08" -> "11-08"
 # Design tokens (one neutral ramp, three text roles, one accent).
 # If you want these shared with the rest of the app, move them into styles/colors.py.
 # ---------------------------------------------------------------------------
-ACCENT = "#F59E0B"        # the only accent: selection, latest run, top item
-SURFACE = "#1B1C1F"       # card surface
-SURFACE_HOVER = "#222327"  # one step up
-BORDER = "#292B2F"        # hairline
-BORDER_HOVER = "#42454B"
-TRACK = "#2A2C31"         # empty part of a thin bar
-BAR = "#5C6068"           # neutral data ink
-TEXT = "#ECEDEF"          # primary
-TEXT_2 = "#B0B4BB"        # secondary
-TEXT_3 = "#8A8E96"        # muted (5:1 on SURFACE)
-OK = "#5FB38A"            # toned-down "ready" status
+def _sync_dashboard_tokens(_dark: bool = True) -> None:
+    global ACCENT, SURFACE, SURFACE_HOVER, BORDER, BORDER_HOVER, TRACK, BAR, TEXT, TEXT_2, TEXT_3, OK
+    ACCENT = T.GOLDEN
+    SURFACE = T.PANEL
+    SURFACE_HOVER = T.INSET
+    BORDER = T.LINE
+    BORDER_HOVER = T.LINE_HOVER
+    TRACK = T.INSET
+    BAR = T.TEXT3
+    TEXT = T.TEXT
+    TEXT_2 = T.TEXT2
+    TEXT_3 = T.TEXT3
+    OK = T.SUCCESS
+
+
+_sync_dashboard_tokens(is_dark_theme())
+theme_signals.changed.connect(_sync_dashboard_tokens)
 
 
 def _mono(size: int) -> QFont:
@@ -451,7 +456,7 @@ def _section_head(title: str, meta: str = "") -> QHBoxLayout:
     if meta:
         m = QLabel(meta)
         m.setFont(_mono(10))
-        m.setStyleSheet(f"color: {TEXT_3};")
+        m.setObjectName("caption")
         row.addWidget(m)
     return row
 
@@ -472,7 +477,7 @@ class SessionClock(QLabel):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFont(_mono(10))
-        self.setStyleSheet(f"color: {TEXT_3};")
+        self.setObjectName("caption")
         self._t0 = time.monotonic()
         self._last = ""
         self._timer = QTimer(self)
@@ -525,11 +530,11 @@ class MetricStrip(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("metricStrip")
-        self.setStyleSheet(f"#metricStrip {{ background: {SURFACE}; border: 1px solid {BORDER};"
-                           f" border-radius: 16px; }}")
         row = QHBoxLayout(self)
         row.setContentsMargins(24, 18, 24, 18)
         row.setSpacing(0)
+        self._bars: list[QFrame] = []
+        self._caps: list[QLabel] = []
         self._value: dict[str, QLabel] = {}
         self._unit: dict[str, QLabel] = {}
         self._note: dict[str, QLabel] = {}
@@ -537,7 +542,7 @@ class MetricStrip(QFrame):
             if i:
                 bar = QFrame()
                 bar.setFixedWidth(1)
-                bar.setStyleSheet(f"background: {BORDER};")
+                self._bars.append(bar)
                 row.addSpacing(24)
                 row.addWidget(bar)
                 row.addSpacing(24)
@@ -545,26 +550,39 @@ class MetricStrip(QFrame):
             col.setSpacing(4)
             cap = QLabel(caption)
             cap.setFont(T.ui_font(11))
-            cap.setStyleSheet(f"color: {TEXT_3};")
+            self._caps.append(cap)
             val_row = QHBoxLayout()
             val_row.setSpacing(6)
             val = QLabel("-")
             val.setFont(_mono(20))
-            val.setStyleSheet(f"color: {ACCENT if key == 'total' else TEXT}; font-weight: 600;")
             unit = QLabel("")
             unit.setFont(T.ui_font(11))
-            unit.setStyleSheet(f"color: {TEXT_3};")
             val_row.addWidget(val)
             val_row.addWidget(unit, 0, Qt.AlignBottom)
             val_row.addStretch()
             note = QLabel("")
             note.setFont(_mono(9))
-            note.setStyleSheet(f"color: {TEXT_3};")
             col.addWidget(cap)
             col.addLayout(val_row)
             col.addWidget(note)
             row.addLayout(col, 1)
             self._value[key], self._unit[key], self._note[key] = val, unit, note
+        self._apply_theme()
+        theme_signals.changed.connect(self._apply_theme)
+
+    def _apply_theme(self, _dark: bool = True) -> None:
+        self.setStyleSheet(f"#metricStrip {{ background: {SURFACE}; border: 1px solid {BORDER};"
+                           f" border-radius: 16px; }}")
+        for bar in self._bars:
+            bar.setStyleSheet(f"background: {BORDER};")
+        for cap in self._caps:
+            cap.setStyleSheet(f"color: {TEXT_3};")
+        for key, val in self._value.items():
+            val.setStyleSheet(f"color: {ACCENT if key == 'total' else TEXT}; font-weight: 600;")
+        for unit in self._unit.values():
+            unit.setStyleSheet(f"color: {TEXT_3};")
+        for note in self._note.values():
+            note.setStyleSheet(f"color: {TEXT_3};")
 
     def text(self, key: str) -> str:
         return self._value[key].text()
@@ -703,18 +721,6 @@ class DashboardPage(PageShell):
         self._lanes = [t for t, _ in nav_items]
 
         # 1. Header: live session readout on the right
-        self.theme_selector = ComboBox()
-        self.theme_selector.addItems(["Dark", "Light"])
-        self.theme_selector.setCurrentText("Dark" if is_dark_theme() else "Light")
-        self.theme_selector.setFixedWidth(112)
-        self.theme_selector.setToolTip("Choose the application color theme")
-        self.theme_selector.setAccessibleName("Color theme")
-        self.theme_selector.currentTextChanged.connect(
-            lambda theme: apply_theme(dark=theme == "Dark")
-        )
-        add_theme_listener(self._on_theme_changed)
-        self.header_row.addWidget(self.theme_selector, 0, Qt.AlignBottom)
-
         self.clock = SessionClock()
         self.header_row.addWidget(self.clock, 0, Qt.AlignBottom)
 
@@ -823,15 +829,4 @@ class DashboardPage(PageShell):
             for c, v in enumerate((ts[5:16], module, algo, f"{ms:.2f} ms")):
                 self.table.setItem(i, c, table_item(v, Qt.AlignRight if c == 3 else Qt.AlignLeft,
                                                     mono=c in (0, 3)))
-
-    def _on_theme_changed(self, dark: bool) -> None:
-        self.theme_selector.blockSignals(True)
-        self.theme_selector.setCurrentText("Dark" if dark else "Light")
-        self.theme_selector.blockSignals(False)
-        self.update()
-
-    def closeEvent(self, event):
-        remove_theme_listener(self._on_theme_changed)
-        super().closeEvent(event)
-
         fit_table(self.table)

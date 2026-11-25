@@ -1,10 +1,10 @@
 import pytest
 from PySide6.QtWidgets import QApplication
+
 from services.system_monitor import SystemMonitor
-from visualization.performance_graph import PerformanceGraph
 from ui.components.process_table import ProcessTable
-from ui.components.performance_card import PerformanceSidebarCard
 from ui.pages.task_manager import TaskManagerPage
+from visualization.performance_graph import PerformanceGraph
 
 
 @pytest.fixture(scope="session")

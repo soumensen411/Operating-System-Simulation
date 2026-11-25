@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import pytest
-from algorithms.disk import simulate_disk, ALGORITHMS
-from algorithms.disk.fcfs import disk_fcfs
-from algorithms.disk.sstf import disk_sstf
-from algorithms.disk.scan import disk_scan
-from algorithms.disk.look import disk_look
-from core.models import DiskResult, DiskStep
 
+from algorithms.disk import ALGORITHMS, simulate_disk
+from algorithms.disk.fcfs import disk_fcfs
+from algorithms.disk.look import disk_look
+from algorithms.disk.scan import disk_scan
+from algorithms.disk.sstf import disk_sstf
+from core.models import DiskResult
 
 # ── Shared fixture ────────────────────────────────────────────────────────
 

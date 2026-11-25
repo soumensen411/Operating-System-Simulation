@@ -1,6 +1,7 @@
 """First/Best/Worst fit over fixed holes. A hole is split when a process is placed in it;
 adjacent free holes are NOT merged (they are separate partitions)."""
 from __future__ import annotations
+
 from dataclasses import dataclass
 
 STRATEGIES = ("First Fit", "Best Fit", "Worst Fit")

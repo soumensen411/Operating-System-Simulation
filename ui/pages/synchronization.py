@@ -2,19 +2,29 @@
 from __future__ import annotations
 
 import time
+
 from PySide6.QtCore import QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen, QRadialGradient
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
-from qfluentwidgets import (BodyLabel, CardWidget, ComboBox, InfoBar, InfoBarPosition,
-                            LineEdit, PrimaryPushButton, PushButton, SubtitleLabel)
-from algorithms.synchronization import semaphore, producer_consumer, readers_writers, critical_section
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen
+from PySide6.QtWidgets import QHBoxLayout, QWidget
+from qfluentwidgets import (
+    ComboBox,
+    InfoBar,
+    InfoBarPosition,
+)
+
+from algorithms.synchronization import (
+    critical_section,
+    producer_consumer,
+    readers_writers,
+    semaphore,
+)
 from services.history_service import get_history
 from services.playback_controller import PlaybackController
 from styles import colors
-from ui.components.scroll_page import make_scrollable
+from ui.components.page_shell import PageShell
 from ui.components.simulation_controls import SimulationControls
 from ui.components.spin_box import SpinBox
-from ui.components.stat_card import StatCard
+from ui.components.widgets import button, divider, label, panel, text_input
 
 TECHNIQUES = ["Semaphore", "Producer-Consumer", "Readers-Writers", "Peterson's Solution"]
 
@@ -298,47 +308,36 @@ class SyncStateVisualizer(QWidget):
                    f"t={step.time}:  {step.action}")
 
 
-class SyncPage(QWidget):
+class SyncPage(PageShell):
     def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("sync")
+        super().__init__(
+            "sync", "Process synchronization",
+            "Step through semaphores, producer-consumer, readers-writers and Peterson's "
+            "algorithm as scripted sequences (not real threads)", parent=parent)
         self.result = None
         self.ctrl = PlaybackController(self)
+        root = self.content
 
-        root = make_scrollable(self, "synchronization")
-        root.addWidget(SubtitleLabel("Process Synchronization"))
-
-        # Config card
-        card = CardWidget()
-        cl = QVBoxLayout(card)
-        cl.setSpacing(12)
-        cl.addWidget(SubtitleLabel("Configuration"))
+        # Configuration
+        card, cl = panel()
+        cl.addWidget(label("Configuration", "sectionTitle"))
 
         bar = QHBoxLayout()
+        bar.setSpacing(12)
         self.technique = ComboBox()
         self.technique.addItems(TECHNIQUES)
         self.technique.setFixedWidth(220)
 
-        self.param_spin = SpinBox()
-        self.param_spin.setRange(1, 20)
-        self.param_spin.setValue(1)
-        self.param_spin.setFixedWidth(90)
-        self.param_label = BodyLabel("Initial value:")
+        self.param_spin = SpinBox(1, 20, 1)
+        self.param_label = label("Initial value", "caption")
+        self.buf_spin = SpinBox(1, 20, 3)
+        self.buf_label = label("Buffer size", "caption")
 
-        self.buf_spin = SpinBox()
-        self.buf_spin.setRange(1, 20)
-        self.buf_spin.setValue(3)
-        self.buf_spin.setFixedWidth(90)
-        self.buf_label = BodyLabel("Buffer size:")
+        run_btn = button("Run simulation", "primary", 36)
+        reset_btn = button("Reset sample")
 
-        run_btn = PrimaryPushButton("Run simulation")
-        reset_btn = PushButton("Reset sample")
-
-        for w in (
-            BodyLabel("Technique:"), self.technique,
-            self.param_label, self.param_spin,
-            self.buf_label, self.buf_spin,
-        ):
+        for w in (label("Technique", "caption"), self.technique,
+                  self.param_label, self.param_spin, self.buf_label, self.buf_spin):
             bar.addWidget(w)
         bar.addStretch()
         bar.addWidget(reset_btn)
@@ -346,45 +345,36 @@ class SyncPage(QWidget):
         cl.addLayout(bar)
 
         input_row = QHBoxLayout()
-        self.input_label = BodyLabel("Operations:")
-        self.input_edit = LineEdit()
-        self.input_edit.setMinimumWidth(400)
-        self.input_edit.setText(SAMPLES["Semaphore"])
+        input_row.setSpacing(12)
+        self.input_label = label("Operations", "caption")
+        self.input_edit = text_input(SAMPLES["Semaphore"])
         input_row.addWidget(self.input_label)
         input_row.addWidget(self.input_edit, 1)
         cl.addLayout(input_row)
 
-        self.hint_label = BodyLabel("")
-        self.hint_label.setStyleSheet(f"color: {colors.TEXT_MUTED}; font-size: 11px;")
+        self.hint_label = label("", "caption")
         cl.addWidget(self.hint_label)
-
         root.addWidget(card)
 
         # Visualization
-        vis_card = CardWidget()
-        vis_lay = QVBoxLayout(vis_card)
-        vis_lay.setSpacing(10)
-        vis_lay.addWidget(SubtitleLabel("State Visualization"))
-
+        vis_card, vis_lay = panel()
+        vis_lay.addWidget(label("State", "sectionTitle"))
         self.visualizer = SyncStateVisualizer()
         vis_lay.addWidget(self.visualizer)
-
-        self.status_label = BodyLabel("Press 'Run simulation' to start.")
-        self.status_label.setStyleSheet(f"color: {colors.TEXT2};")
+        self.status_label = label("Press 'Run simulation' to start.", "caption")
         vis_lay.addWidget(self.status_label)
-        vis_lay.addWidget(SimulationControls(self.ctrl))
+        vis_lay.addWidget(divider())
+        self.transport = SimulationControls(self.ctrl)
+        vis_lay.addWidget(self.transport)
         root.addWidget(vis_card)
 
-        # Description card
-        desc_card = CardWidget()
-        desc_lay = QVBoxLayout(desc_card)
-        desc_lay.addWidget(SubtitleLabel("Result Summary"))
-        self.desc_label = BodyLabel("—")
+        # Summary
+        desc_card, desc_lay = panel()
+        desc_lay.addWidget(label("Result", "sectionTitle"))
+        self.desc_label = label("-")
         self.desc_label.setWordWrap(True)
-        self.desc_label.setStyleSheet(f"color: {colors.TEXT}; font-size: 13px;")
         desc_lay.addWidget(self.desc_label)
         root.addWidget(desc_card)
-
         root.addStretch()
 
         # Connections
@@ -497,6 +487,7 @@ class SyncPage(QWidget):
             {}, self.result.metrics, ms)
 
         self.ctrl.load(len(self.result.steps))
+        self.transport.set_total(len(self.result.steps))
         self.desc_label.setText(self.result.description)
         self._show_step(0)
 

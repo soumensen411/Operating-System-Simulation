@@ -4,8 +4,10 @@ Simulates wait (P / down) and signal (V / up) operations on a counting
 semaphore, producing step-by-step snapshots for playback.
 """
 from __future__ import annotations
+
 from collections import deque
-from core.models import SyncStep, SyncResult
+
+from core.models import SyncResult, SyncStep
 
 
 def simulate(initial_value: int,
@@ -46,6 +48,9 @@ def simulate(initial_value: int,
     ))
 
     for t, (pid, op) in enumerate(operations, start=1):
+        if pid in blocked:
+            raise ValueError(f"Step {t}: {pid} is blocked and cannot issue another operation "
+                             "until a signal wakes it.")
         if op == "wait":
             value -= 1
             if value < 0:

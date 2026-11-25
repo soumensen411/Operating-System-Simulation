@@ -1,6 +1,7 @@
 """FIFO, LRU and Optimal page replacement with one snapshot per page reference.
 Victims are replaced in place (same frame slot). Optimal ties go to the lowest slot."""
 from __future__ import annotations
+
 from collections import deque
 from dataclasses import dataclass
 

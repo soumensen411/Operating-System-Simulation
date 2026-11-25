@@ -1,88 +1,180 @@
-"""Design tokens: Solid dark black background, #1B1B1B panels, and #F2A437 golden elements."""
+"""Design tokens: Dark theme (#101010 / #1B1B1B / #F2A437) and White theme (#F8F9FA / #FFFFFF / #D97706)."""
+from __future__ import annotations
 
-# Solid dark black canvas and #1B1B1B panel surfaces (no glass transparency)
-BG = "#101010"              # Deep solid dark black canvas background
-PANEL = "#1B1B1B"           # Solid #1B1B1B raised panel surface
-PANEL_GLASS = PANEL         # Kept as alias for backwards compatibility
-PANEL_GLASS_HOVER = "#242424"
-INSET = "#242424"           # Solid inset elements, cards, inputs
-INSET_GLASS = INSET
-LINE = "#282828"            # Solid hairlines and borders
-LINE_GLASS = LINE
-LINE_SHINE = LINE
+import sys
 
-# Typography: crisp white and neutral slate
-TEXT = "#F4F4F4"            # Primary text
-TEXT2 = "#A8A8A8"           # Secondary text
-TEXT3 = "#707070"           # Muted captions & metadata
-BLOCK = "#3D3D3D"           # Neutral work blocks
+_DARK = True
 
-# Golden Element Colors (#F2A437)
-GOLDEN = "#F2A437"
-GOLDEN_HOVER = "#F6B858"
-GOLDEN_PRESSED = "#DD8F26"
-GOLDEN_GLOW = GOLDEN
-GOLDEN_DIM = "#2A241A"
-ON_GOLDEN = "#1A1204"       # High-contrast dark text on golden
+DARK_PALETTE: dict[str, object] = {
+    "BG": "#101010",
+    "PANEL": "#1B1B1B",
+    "PANEL_GLASS_HOVER": "#242424",
+    "INSET": "#242424",
+    "LINE": "#282828",
+    "LINE_HOVER": "#383838",
+    "NAV_BG": "#141414",
+    "NAV_BORDER": "#222222",
+    "NAV_HOVER": "#1F1F1F",
+    "SCROLL_HANDLE": "#333333",
+    "SCROLL_HANDLE_HOVER": "#444444",
+    "PLAY_DISABLED": "#4A3A25",
+    "TEXT": "#F4F4F4",
+    "TEXT2": "#A8A8A8",
+    "TEXT3": "#707070",
+    "BLOCK": "#3D3D3D",
+    "GOLDEN": "#F2A437",
+    "GOLDEN_HOVER": "#F6B858",
+    "GOLDEN_PRESSED": "#DD8F26",
+    "GOLDEN_DIM": "#2A241A",
+    "ON_GOLDEN": "#1A1204",
+    "SUCCESS": "#52C46A",
+    "SUCCESS_DIM": "#1D3B23",
+    "ERROR": "#E55353",
+    "ERROR_DIM": "#4A1B1B",
+    "PROCESS_COLORS": [
+        "#F2A437",  # Golden
+        "#38BDF8",  # Cyber Cyan
+        "#A78BFA",  # Cyber Violet
+        "#F472B6",  # Pink
+        "#4ADE80",  # Green
+        "#FB923C",  # Orange
+        "#E879F9",  # Magenta
+        "#34D399",  # Mint
+    ],
+}
 
-# Accent & Amber tokens mapped to golden
-AMBER = GOLDEN
-AMBER_HOVER = GOLDEN_HOVER
-AMBER_PRESSED = GOLDEN_PRESSED
-ON_AMBER = ON_GOLDEN
+LIGHT_PALETTE: dict[str, object] = {
+    "BG": "#F5F6F8",
+    "PANEL": "#FFFFFF",
+    "PANEL_GLASS_HOVER": "#F0F2F5",
+    "INSET": "#F1F3F5",
+    "LINE": "#E2E8F0",
+    "LINE_HOVER": "#CBD5E1",
+    "NAV_BG": "#FFFFFF",
+    "NAV_BORDER": "#E5E7EB",
+    "NAV_HOVER": "#F3F4F6",
+    "SCROLL_HANDLE": "#CBD5E1",
+    "SCROLL_HANDLE_HOVER": "#94A3B8",
+    "PLAY_DISABLED": "#FDE68A",
+    "TEXT": "#111827",
+    "TEXT2": "#4B5563",
+    "TEXT3": "#6B7280",
+    "BLOCK": "#E2E8F0",
+    "GOLDEN": "#D97706",
+    "GOLDEN_HOVER": "#B45309",
+    "GOLDEN_PRESSED": "#92400E",
+    "GOLDEN_DIM": "#FEF3C7",
+    "ON_GOLDEN": "#FFFFFF",
+    "SUCCESS": "#16A34A",
+    "SUCCESS_DIM": "#DCFCE7",
+    "ERROR": "#DC2626",
+    "ERROR_DIM": "#FEE2E2",
+    "PROCESS_COLORS": [
+        "#D97706",  # Amber
+        "#0284C7",  # Sky Blue
+        "#7C3AED",  # Violet
+        "#DB2777",  # Pink
+        "#16A34A",  # Green
+        "#EA580C",  # Orange
+        "#C026D3",  # Magenta
+        "#0D9488",  # Teal
+    ],
+}
 
-# Neon aliases mapped to golden for seamless backward compatibility
-NEON = GOLDEN
-NEON_HOVER = GOLDEN_HOVER
-NEON_PRESSED = GOLDEN_PRESSED
-NEON_GLOW = GOLDEN_GLOW
-NEON_DIM = GOLDEN_DIM
-ON_NEON = ON_GOLDEN
 
-# Semantic statuses
-SUCCESS = "#52C46A"         # Safe, hit, granted
-SUCCESS_DIM = "#1D3B23"
-ERROR = "#E55353"           # Unsafe, fault, denied
-ERROR_DIM = "#4A1B1B"
-WARNING = GOLDEN
+def is_dark() -> bool:
+    return _DARK
 
-# Legacy aliases for backward compatibility across all modules
-BG2 = PANEL
-BG3 = INSET
-CARD = INSET
-CARD_SOLID = PANEL
-CARD_GLASS = PANEL
-CARD_HOVER = "#242424"
-BORDER = LINE
-BORDER_GLOW = GOLDEN
-BORDER_ACCENT = GOLDEN
-BORDER_NEON = GOLDEN
-ACCENT = GOLDEN
-ACCENT_LIGHT = GOLDEN_HOVER
-ACCENT_DIM = GOLDEN_DIM
-ACCENT_NEON = GOLDEN
-ACCENT2 = TEXT2
-ACCENT2_LIGHT = TEXT
-IDLE = LINE
-SAFE = SUCCESS
-DANGER = ERROR
-TEXT_MUTED = TEXT3
-TEXT_PRIMARY = TEXT
-TEXT_SECONDARY = TEXT2
-TEXT_ON_ACCENT = ON_GOLDEN
 
-# Categorical cyber palette for processes and resources featuring golden primary
-PROCESS_COLORS = [
-    "#F2A437",  # Golden
-    "#38BDF8",  # Cyber Cyan
-    "#A78BFA",  # Cyber Violet
-    "#F472B6",  # Pink
-    "#4ADE80",  # Green
-    "#FB923C",  # Orange
-    "#E879F9",  # Magenta
-    "#34D399",  # Mint
-]
+def set_dark_theme(dark: bool = True) -> None:
+    """Update all color tokens in-place for dark or white (light) theme."""
+    global _DARK
+    _DARK = bool(dark)
+    p = DARK_PALETTE if _DARK else LIGHT_PALETTE
+
+    tokens: dict[str, object] = {
+        "BG": p["BG"],
+        "PANEL": p["PANEL"],
+        "PANEL_GLASS": p["PANEL"],
+        "PANEL_GLASS_HOVER": p["PANEL_GLASS_HOVER"],
+        "INSET": p["INSET"],
+        "INSET_GLASS": p["INSET"],
+        "LINE": p["LINE"],
+        "LINE_GLASS": p["LINE"],
+        "LINE_SHINE": p["LINE"],
+        "LINE_HOVER": p["LINE_HOVER"],
+        "NAV_BG": p["NAV_BG"],
+        "NAV_BORDER": p["NAV_BORDER"],
+        "NAV_HOVER": p["NAV_HOVER"],
+        "SCROLL_HANDLE": p["SCROLL_HANDLE"],
+        "SCROLL_HANDLE_HOVER": p["SCROLL_HANDLE_HOVER"],
+        "PLAY_DISABLED": p["PLAY_DISABLED"],
+        "TEXT": p["TEXT"],
+        "TEXT2": p["TEXT2"],
+        "TEXT3": p["TEXT3"],
+        "BLOCK": p["BLOCK"],
+        "GOLDEN": p["GOLDEN"],
+        "GOLDEN_HOVER": p["GOLDEN_HOVER"],
+        "GOLDEN_PRESSED": p["GOLDEN_PRESSED"],
+        "GOLDEN_GLOW": p["GOLDEN"],
+        "GOLDEN_DIM": p["GOLDEN_DIM"],
+        "ON_GOLDEN": p["ON_GOLDEN"],
+        "AMBER": p["GOLDEN"],
+        "AMBER_HOVER": p["GOLDEN_HOVER"],
+        "AMBER_PRESSED": p["GOLDEN_PRESSED"],
+        "ON_AMBER": p["ON_GOLDEN"],
+        "NEON": p["GOLDEN"],
+        "NEON_HOVER": p["GOLDEN_HOVER"],
+        "NEON_PRESSED": p["GOLDEN_PRESSED"],
+        "NEON_GLOW": p["GOLDEN"],
+        "NEON_DIM": p["GOLDEN_DIM"],
+        "ON_NEON": p["ON_GOLDEN"],
+        "SUCCESS": p["SUCCESS"],
+        "SUCCESS_DIM": p["SUCCESS_DIM"],
+        "ERROR": p["ERROR"],
+        "ERROR_DIM": p["ERROR_DIM"],
+        "WARNING": p["GOLDEN"],
+        "BG2": p["PANEL"],
+        "BG3": p["INSET"],
+        "CARD": p["INSET"],
+        "CARD_SOLID": p["PANEL"],
+        "CARD_GLASS": p["PANEL"],
+        "CARD_HOVER": p["INSET"],
+        "BORDER": p["LINE"],
+        "BORDER_GLOW": p["GOLDEN"],
+        "BORDER_ACCENT": p["GOLDEN"],
+        "BORDER_NEON": p["GOLDEN"],
+        "ACCENT": p["GOLDEN"],
+        "ACCENT_LIGHT": p["GOLDEN_HOVER"],
+        "ACCENT_DIM": p["GOLDEN_DIM"],
+        "ACCENT_NEON": p["GOLDEN"],
+        "ACCENT2": p["TEXT2"],
+        "ACCENT2_LIGHT": p["TEXT"],
+        "IDLE": p["LINE"],
+        "SAFE": p["SUCCESS"],
+        "DANGER": p["ERROR"],
+        "TEXT_MUTED": p["TEXT3"],
+        "TEXT_PRIMARY": p["TEXT"],
+        "TEXT_SECONDARY": p["TEXT2"],
+        "TEXT_ON_ACCENT": p["ON_GOLDEN"],
+        "PROCESS_COLORS": p["PROCESS_COLORS"],
+    }
+
+    g = globals()
+    g.update(tokens)
+
+    # Keep styles.design and styles.cpu_theme in sync if already imported
+    for mod_name in ("styles.design", "styles.cpu_theme"):
+        mod = sys.modules.get(mod_name)
+        if mod is not None:
+            for k, v in tokens.items():
+                if hasattr(mod, k):
+                    setattr(mod, k, v)
 
 
 def color_for(index: int) -> str:
     return PROCESS_COLORS[index % len(PROCESS_COLORS)]
+
+
+# Initialize with dark theme by default
+set_dark_theme(True)

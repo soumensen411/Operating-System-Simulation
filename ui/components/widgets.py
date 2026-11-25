@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from styles import design as T
+from styles.theme import theme_signals
 
 ROW_H = 32
 
@@ -125,11 +126,15 @@ class Figure(QWidget):
         self.value = QLabel("-")
         self.value.setFont(T.mono_font(24, medium=True))
         self.value.setStyleSheet(f"color: {T.NEON}; font-weight: 600;")
+        theme_signals.changed.connect(self._on_theme_changed)
         self.unit = label("", "caption")
         row.addWidget(self.value)
         row.addWidget(self.unit, 0, Qt.AlignBottom)
         row.addStretch()
         lay.addLayout(row)
+
+    def _on_theme_changed(self, _dark: bool) -> None:
+        self.value.setStyleSheet(f"color: {T.NEON}; font-weight: 600;")
 
     def set(self, value: str, unit: str = "") -> None:
         self.value.setText(value)

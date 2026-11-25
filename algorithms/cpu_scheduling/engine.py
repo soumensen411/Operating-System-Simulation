@@ -5,8 +5,10 @@ and for how long. Tie-breaking everywhere: arrival time, then input order.
 Lower priority number = higher priority.
 """
 from __future__ import annotations
+
 from collections import deque
-from core.models import (Process, Segment, CpuStep, ProcessStats, CpuResult)
+
+from core.models import CpuResult, CpuStep, Process, ProcessStats, Segment
 
 ALGORITHMS = ("FCFS", "SJF", "SRTF", "Priority", "RR")
 
@@ -128,14 +130,15 @@ def simulate(procs: list[Process], algo: str, *, quantum: int | None = None,
 
     n = len(procs)
     makespan = max(finish.values())
-    idle = sum(s.end - s.start for s in segments if s.pid is None)
     first_arrival = min(p.arrival for p in procs)
+    # Idle before the first arrival is outside the measured span, so don't subtract it twice.
+    idle = sum(s.end - s.start for s in segments if s.pid is None and s.start >= first_arrival)
     span = makespan - first_arrival
     metrics = {
         "avg_waiting": sum(s.waiting for s in stats) / n,
         "avg_turnaround": sum(s.turnaround for s in stats) / n,
         "avg_response": sum(s.response for s in stats) / n,
-        "cpu_utilization": 100.0 * (makespan - idle - first_arrival) / span if span else 100.0,
+        "cpu_utilization": 100.0 * (span - idle) / span if span else 100.0,
         "throughput": n / span if span else float(n),
     }
     return CpuResult(algo + ("(P)" if algo == "Priority" and preemptive else ""),

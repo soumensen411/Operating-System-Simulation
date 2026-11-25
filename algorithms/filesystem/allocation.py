@@ -124,9 +124,12 @@ def simulate_fs(method: str, total_blocks: int, ops: list[tuple[str, str, int]])
                 if not chosen:
                     best = max((ln for _, ln in _free_runs(used)), default=0)
                     failed += 1
-                    snapshot(i, text, False,
-                             f"No run of {size} free blocks (largest run {best}, "
-                             f"{len(free)} free in total): external fragmentation", [])
+                    if len(free) < size:
+                        why = f"Not enough free space: needs {size} blocks, {len(free)} free"
+                    else:
+                        why = (f"No run of {size} free blocks (largest run {best}, "
+                               f"{len(free)} free in total): external fragmentation")
+                    snapshot(i, text, False, why, [])
                     continue
                 data, index = chosen, []
             else:

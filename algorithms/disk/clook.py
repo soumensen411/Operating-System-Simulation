@@ -1,6 +1,7 @@
 """C-LOOK (circular LOOK) disk scheduling."""
 from __future__ import annotations
 
+from algorithms.disk.common import split_at_head
 from core.models import DiskResult, DiskStep
 
 
@@ -17,8 +18,8 @@ def disk_clook(
     request on the other side. That jump is counted in the seek distance.
     ``disk_size`` is accepted for API consistency but is not used.
     """
-    left = sorted(t for t in requests if t < head)
-    right = sorted(t for t in requests if t >= head)
+    left, right = split_at_head(requests, head, direction)
+    left, right = sorted(left), sorted(right)
     if direction == "right":
         ordered = right + left
     else:

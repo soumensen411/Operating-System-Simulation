@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from services.system_monitor import SystemMonitor
 from styles import design as T
 from styles.stylesheet import page_qss
+from styles.theme import theme_signals
 from ui.components.page_shell import PageShell
 from ui.components.performance_card import PerformanceSidebarCard
 from ui.components.process_table import ProcessTable
@@ -89,9 +90,12 @@ class LiveDot(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedSize(8, 8)
+        self._live = True
         self.set_live(True)
+        theme_signals.changed.connect(lambda _: self.set_live(self._live))
 
     def set_live(self, live: bool) -> None:
+        self._live = live
         color = T.SUCCESS if live else T.TEXT3
         self.setStyleSheet(f"background: {color}; border: none; border-radius: 4px;")
 
@@ -117,13 +121,16 @@ class NavItem(QFrame):
         lay.addWidget(_text(text, 14))
         lay.addStretch()
 
+        self._active = False
         self.set_active(False)
+        theme_signals.changed.connect(lambda _: self.set_active(self._active))
 
     def set_active(self, active: bool) -> None:
+        self._active = active
         if active:
             self.setStyleSheet(
                 f"QFrame#navitem {{ background: {T.PANEL}; border-radius: 8px; }}")
-            self.bar.setStyleSheet(f"background: {ACCENT}; border-radius: 1px;")
+            self.bar.setStyleSheet(f"background: {T.NEON}; border-radius: 1px;")
         else:
             self.setStyleSheet(
                 "QFrame#navitem { background: transparent; border-radius: 8px; }"

@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QScrollArea, QVBoxLayout, QWi
 
 from styles import design as T
 from styles.stylesheet import page_qss
+from styles.theme import theme_signals
 from ui.components.widgets import label
 
 
@@ -44,6 +45,11 @@ class PageShell(QWidget):
         self.header_row.addLayout(titles)
         self.header_row.addStretch()
         self.content.addLayout(self.header_row)
+        theme_signals.changed.connect(self._on_theme_changed)
+
+    def _on_theme_changed(self, _dark: bool) -> None:
+        self.setStyleSheet(page_qss())
+        self.update()
 
     def paintEvent(self, _):
         QPainter(self).fillRect(self.rect(), QColor(T.BG))

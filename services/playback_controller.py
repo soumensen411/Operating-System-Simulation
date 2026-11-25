@@ -23,7 +23,7 @@ class PlaybackController(QObject):
         return self._index
 
     def set_speed(self, factor: float) -> None:
-        self._timer.setInterval(max(50, int(900 / factor)))
+        self._timer.setInterval(max(50, int(900 / max(factor, 0.1))))
 
     def play(self) -> None:
         if self._count == 0:

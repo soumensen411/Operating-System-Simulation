@@ -1,8 +1,11 @@
 """SQLite connection and schema. All queries elsewhere use ? parameters."""
+import os
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent.parent / "data" / "os_simulator.db"
+# OSSIM_DB_PATH lets tests and scripts use a throwaway database instead of the real history.
+DB_PATH = Path(os.environ.get("OSSIM_DB_PATH")
+               or Path(__file__).resolve().parent.parent / "data" / "os_simulator.db")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS simulations (

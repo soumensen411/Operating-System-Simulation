@@ -4,6 +4,7 @@ Convention: the safety scan makes repeated passes over P0..Pn-1 in index order a
 lets every process that fits finish immediately (the classic textbook scan).
 """
 from __future__ import annotations
+
 from dataclasses import dataclass
 
 Matrix = list[list[int]]

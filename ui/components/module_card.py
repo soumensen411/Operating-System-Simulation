@@ -4,10 +4,12 @@ Graphite + amber timetable board style matching the CPU redesign theme.
 from __future__ import annotations
 
 from typing import Callable
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
-from qfluentwidgets import CardWidget, FluentIcon as FIF, IconWidget
-from styles import colors
+from qfluentwidgets import CardWidget, IconWidget
+from qfluentwidgets import FluentIcon as FIF
+
 from styles import cpu_theme as T
 
 

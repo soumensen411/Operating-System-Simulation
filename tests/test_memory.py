@@ -1,4 +1,5 @@
 import pytest
+
 from algorithms.memory.allocation import allocate
 from algorithms.memory.page_replacement import simulate_pages
 from algorithms.memory.paging import paging

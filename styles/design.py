@@ -17,6 +17,7 @@ from styles.colors import (  # noqa: F401
     INSET_GLASS,
     LINE,
     LINE_GLASS,
+    LINE_HOVER,
     LINE_SHINE,
     NEON,
     NEON_DIM,

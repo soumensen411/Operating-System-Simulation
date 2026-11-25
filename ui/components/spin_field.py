@@ -43,6 +43,8 @@ class SpinField(QFrame):
         self.minus, self.plus = button("−"), button("+")
         for b in (self.minus, self.plus):
             b.setFixedSize(32, 32)
+            # The shared button style pads 14px per side, which clips the glyph in 32px.
+            b.setStyleSheet("padding: 0; font-size: 16px;")
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)

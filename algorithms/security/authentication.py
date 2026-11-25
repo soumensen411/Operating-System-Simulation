@@ -44,7 +44,10 @@ def entropy_bits(password: str) -> float:
 
 def crack_seconds(bits: float, guesses_per_second: float) -> float:
     """Average time to find the password: half the key space."""
-    return (2.0 ** max(bits - 1, 0)) / guesses_per_second
+    try:
+        return (2.0 ** max(bits - 1, 0)) / guesses_per_second
+    except OverflowError:          # key space beyond float range (~1024 bits)
+        return float("inf")
 
 
 def format_duration(seconds: float) -> str:
