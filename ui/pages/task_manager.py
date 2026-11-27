@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from services import hardware_stats as hw
 from services.system_monitor import SystemMonitor
 from styles import design as T
 from styles.stylesheet import page_qss
@@ -92,7 +93,10 @@ class LiveDot(QFrame):
         self.setFixedSize(8, 8)
         self._live = True
         self.set_live(True)
-        theme_signals.changed.connect(lambda _: self.set_live(self._live))
+        theme_signals.changed.connect(self._on_theme)    # bound method: Qt disconnects it on delete
+
+    def _on_theme(self, _dark: bool) -> None:
+        self.set_live(self._live)
 
     def set_live(self, live: bool) -> None:
         self._live = live
@@ -123,7 +127,10 @@ class NavItem(QFrame):
 
         self._active = False
         self.set_active(False)
-        theme_signals.changed.connect(lambda _: self.set_active(self._active))
+        theme_signals.changed.connect(self._on_theme)    # bound method: Qt disconnects it on delete
+
+    def _on_theme(self, _dark: bool) -> None:
+        self.set_active(self._active)
 
     def set_active(self, active: bool) -> None:
         self._active = active
@@ -386,12 +393,15 @@ class TaskManagerPage(PageShell):
         left_col.setSpacing(S2)
 
         self.card_cpu = PerformanceSidebarCard(mode="cpu", title="CPU")
-        self.card_cpu.clicked.connect(lambda: self._select_perf_view(0))
-        left_col.addWidget(self.card_cpu)
-
         self.card_mem = PerformanceSidebarCard(mode="memory", title="Memory")
-        self.card_mem.clicked.connect(lambda: self._select_perf_view(1))
-        left_col.addWidget(self.card_mem)
+        self.card_disk = PerformanceSidebarCard(mode="disk", title="Disk 0")
+        self.card_net = PerformanceSidebarCard(mode="network", title="Wi-Fi")
+        self.card_gpu = PerformanceSidebarCard(mode="gpu", title="GPU 0")
+        self.perf_cards = [self.card_cpu, self.card_mem, self.card_disk, self.card_net,
+                           self.card_gpu]
+        for i, card in enumerate(self.perf_cards):
+            card.clicked.connect(lambda i=i: self._select_perf_view(i))
+            left_col.addWidget(card)
 
         left_col.addStretch()
         lay.addWidget(side, 0)
@@ -399,8 +409,12 @@ class TaskManagerPage(PageShell):
         self.perf_stack = QStackedWidget()
         self.view_cpu = self._build_cpu_view()
         self.view_mem = self._build_memory_view()
-        self.perf_stack.addWidget(self.view_cpu)
-        self.perf_stack.addWidget(self.view_mem)
+        self.view_disk = self._build_disk_view()
+        self.view_net = self._build_network_view()
+        self.view_gpu = self._build_gpu_view()
+        for view in (self.view_cpu, self.view_mem, self.view_disk, self.view_net,
+                     self.view_gpu):
+            self.perf_stack.addWidget(view)
         lay.addWidget(self.perf_stack, 1)
 
         self._select_perf_view(0)
@@ -408,8 +422,8 @@ class TaskManagerPage(PageShell):
 
     def _select_perf_view(self, index: int) -> None:
         self.perf_stack.setCurrentIndex(index)
-        self.card_cpu.set_active(index == 0)
-        self.card_mem.set_active(index == 1)
+        for i, card in enumerate(self.perf_cards):
+            card.set_active(i == index)
 
     @staticmethod
     def _title_row(title: str, right: str) -> tuple[QHBoxLayout, QLabel]:
@@ -523,6 +537,76 @@ class TaskManagerPage(PageShell):
         lay.addLayout(stats)
         return w
 
+    # --- Disk, Wi-Fi and GPU share one layout: graphs, headline figures, details ---
+    def _build_hw_view(self, title: str, graphs: list[tuple[PerformanceGraph, str]],
+                       figures: list[str], details: list[str]) -> tuple[QWidget, dict]:
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(S3)
+
+        head, meta = self._title_row(title, "")
+        title_lbl = head.itemAt(0).widget()
+        lay.addLayout(head)
+
+        max_labels = []
+        for graph, axis in graphs:
+            box, max_lbl = self._graph_block(graph, axis)
+            lay.addLayout(box, 1)
+            max_labels.append(max_lbl)
+
+        stats = QHBoxLayout()
+        stats.setSpacing(S6 + S6)
+        figs = QGridLayout()
+        figs.setHorizontalSpacing(S6)
+        figs.setVerticalSpacing(S3)
+        fig_labels = []
+        for i, caption in enumerate(figures):
+            col, fig = _stat(caption, "-", 22)
+            figs.addLayout(col, i // 2, i % 2)
+            fig_labels.append(fig)
+        stats.addLayout(figs)
+        stats.setAlignment(figs, Qt.AlignTop)          # don't stretch with a taller details column
+
+        kv = _kv_grid([(f"{caption}:", "-") for caption in details])
+        detail_labels = [kv.itemAtPosition(i, 1).widget() for i in range(len(details))]
+        stats.addLayout(kv, 1)
+        lay.addLayout(stats)
+        return w, {"title": title_lbl, "meta": meta, "max": max_labels,
+                   "figs": fig_labels, "details": detail_labels}
+
+    def _build_disk_view(self) -> QWidget:
+        self.graph_disk_active = PerformanceGraph(mode="disk", min_height=110)
+        self.graph_disk_io = PerformanceGraph(mode="disk", min_height=110)
+        view, self.hw_disk = self._build_hw_view(
+            "Disk 0",
+            [(self.graph_disk_active, "Active time"),
+             (self.graph_disk_io, "Disk transfer rate (read solid, write dashed)")],
+            ["Active time", "Average response time", "Read speed", "Write speed"],
+            ["Capacity", "Used", "Drive", "Data source"])
+        return view
+
+    def _build_network_view(self) -> QWidget:
+        self.graph_net = PerformanceGraph(mode="network", min_height=220)
+        view, self.hw_net = self._build_hw_view(
+            "Wi-Fi",
+            [(self.graph_net, "Throughput (receive solid, send dashed)")],
+            ["Send", "Receive"],
+            ["Adapter name", "SSID", "Connection type", "IPv4 address", "IPv6 address",
+             "Signal strength", "Link speed", "Data source"])
+        return view
+
+    def _build_gpu_view(self) -> QWidget:
+        self.graph_gpu_util = PerformanceGraph(mode="gpu", min_height=110)
+        self.graph_gpu_mem = PerformanceGraph(mode="gpu", min_height=110)
+        view, self.hw_gpu = self._build_hw_view(
+            "GPU 0",
+            [(self.graph_gpu_util, "Utilization (busiest engine)"),
+             (self.graph_gpu_mem, "Dedicated GPU memory usage")],
+            ["Utilization", "GPU memory", "Shared GPU memory", "Busiest engine"],
+            ["Dedicated memory", "Driver version", "Driver date", "Data source"])
+        return view
+
     # ---------------------------------------------------------
     # Live updates
     # ---------------------------------------------------------
@@ -564,3 +648,103 @@ class TaskManagerPage(PageShell):
         self.val_mem_inuse.setText(f"{used_gb:.1f} GB")
         self.val_mem_avail.setText(f"{avail_gb:.1f} GB")
         self.val_mem_load.setText(f"{mem_pct:.0f}%")
+
+        self._update_hardware_views()
+
+    # --- Disk, Wi-Fi and GPU live updates ---
+    @staticmethod
+    def _source_text(source: str, hint: str = "") -> str:
+        if source == hw.LIVE:
+            return "Live"
+        if source == hw.SIMULATED:
+            return "Simulated (not running on Windows)"
+        return f"Unavailable{': ' + hint if hint else ''}"
+
+    def _update_hardware_views(self) -> None:
+        m = self.monitor
+        self._update_disk(m)
+        self._update_network(m)
+        self._update_gpu(m)
+
+    def _update_disk(self, m: SystemMonitor) -> None:
+        d, v = m.disk_stats, self.hw_disk
+        shown = d.source != hw.UNAVAILABLE
+        title = f"Disk 0 ({d.label})"
+        peak = max(max(m.disk_read_history), max(m.disk_write_history))
+        io_top = hw.nice_ceiling(peak, 1024 ** 2)               # never below 1 MB/s
+        self.card_disk.set_title(title)
+        self.card_disk.set_data(m.disk_active_history, 100.0,
+                                f"{d.active_percent:.0f}%" if shown else "-",
+                                subtitle="Local disk")
+        v["title"].setText(title)
+        v["meta"].setText("Local disk")
+        self.graph_disk_active.set_data(m.disk_active_history, 100.0)
+        self.graph_disk_io.set_data(m.disk_read_history, io_top)
+        self.graph_disk_io.set_secondary(m.disk_write_history)
+        v["max"][0].setText("100%")
+        v["max"][1].setText(hw.format_bytes_rate(io_top))
+        f = v["figs"]
+        f[0].setText(f"{d.active_percent:.0f}%" if shown else "-")
+        f[1].setText(f"{d.response_ms:.1f} ms" if shown else "-")
+        f[2].setText(hw.format_bytes_rate(d.read_bps) if shown else "-")
+        f[3].setText(hw.format_bytes_rate(d.write_bps) if shown else "-")
+        t = v["details"]
+        t[0].setText(hw.format_size(d.capacity_bytes) if d.capacity_bytes else "-")
+        t[1].setText(hw.format_size(d.used_bytes) if d.capacity_bytes else "-")
+        t[2].setText(d.label)
+        t[3].setText(self._source_text(
+            d.source, "install psutil (pip install psutil)" if hw.psutil is None else ""))
+
+    def _update_network(self, m: SystemMonitor) -> None:
+        n, v = m.network_stats, self.hw_net
+        shown = n.source != hw.UNAVAILABLE and bool(n.adapter)
+        kind = n.kind if n.adapter else "Network"
+        peak = max(max(m.net_recv_history), max(m.net_send_history))
+        top = hw.nice_ceiling(peak, 100_000)                    # never below 100 Kbps
+        self.card_net.set_title(kind)
+        self.card_net.set_data(
+            m.net_recv_history, top,
+            hw.format_bits_pair(n.send_bps, n.recv_bps) if shown else "-",
+            secondary=m.net_send_history, subtitle=n.adapter)
+        v["title"].setText(kind)
+        v["meta"].setText(n.description or n.adapter)
+        self.graph_net.set_data(m.net_recv_history, top)
+        self.graph_net.set_secondary(m.net_send_history)
+        v["max"][0].setText(hw.format_bits(top))
+        v["figs"][0].setText(hw.format_bits(n.send_bps) if shown else "-")
+        v["figs"][1].setText(hw.format_bits(n.recv_bps) if shown else "-")
+        t = v["details"]
+        t[0].setText(n.adapter or "-")
+        t[1].setText(n.ssid or "-")
+        t[2].setText(n.radio or (n.kind if n.adapter else "-"))
+        t[3].setText(n.ipv4 or "-")
+        t[4].setText(n.ipv6 or "-")
+        t[5].setText(f"{n.signal_percent}%" if n.signal_percent is not None else "-")
+        t[6].setText(f"{n.link_mbps:.0f} Mbps" if n.link_mbps else "-")
+        t[7].setText(self._source_text(
+            n.source, "install psutil (pip install psutil)" if hw.psutil is None else ""))
+
+    def _update_gpu(self, m: SystemMonitor) -> None:
+        g, v = m.gpu_stats, self.hw_gpu
+        shown = g.source != hw.UNAVAILABLE
+        mem_top = g.dedicated_total or hw.nice_ceiling(max(m.gpu_memory_history), 256 * 1024 ** 2)
+        self.card_gpu.set_data(m.gpu_util_history, 100.0,
+                               f"{g.utilization:.0f}%" if shown else "-", subtitle=g.name)
+        v["meta"].setText(g.name)
+        self.graph_gpu_util.set_data(m.gpu_util_history, 100.0)
+        self.graph_gpu_mem.set_data(m.gpu_memory_history, mem_top)
+        v["max"][0].setText("100%")
+        v["max"][1].setText(hw.format_size(mem_top))
+        f = v["figs"]
+        f[0].setText(f"{g.utilization:.0f}%" if shown else "-")
+        used = hw.format_size(g.dedicated_used)
+        f[1].setText((f"{used} / {hw.format_size(g.dedicated_total)}" if g.dedicated_total
+                      else used) if shown else "-")
+        f[2].setText(f"{hw.format_size(g.shared_used)} / {hw.format_size(g.shared_total)}"
+                     if shown and g.shared_total else "-")
+        f[3].setText(g.busiest_engine or "-")
+        t = v["details"]
+        t[0].setText(hw.format_size(g.dedicated_total) if g.dedicated_total else "-")
+        t[1].setText(g.driver_version or "-")
+        t[2].setText(g.driver_date or "-")
+        t[3].setText(self._source_text(g.source, "Windows GPU counters could not be read"))

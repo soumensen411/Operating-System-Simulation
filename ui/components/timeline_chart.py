@@ -72,6 +72,10 @@ class TimelineChart(QWidget):
         self.setFixedHeight(self.RULER_H + lanes * (self.LANE_H + self.LANE_GAP) + self.PAD_B)
         self.set_step(0, animate=False)
 
+    def set_step_interval(self, ms: int) -> None:
+        from services.playback_controller import fit_animation_ms
+        self._anim.setDuration(fit_animation_ms(ms, 180))
+
     def set_step(self, index: int, animate: bool = True) -> None:
         if not self._result or not self._result.steps:
             return

@@ -2,9 +2,15 @@
 from PySide6.QtCore import QObject, QTimer, Signal
 
 
+def fit_animation_ms(step_interval: int, longest: int) -> int:
+    """Duration for a per-step animation: at most `longest`, and finished before the next step."""
+    return max(60, min(longest, int(step_interval * 0.8)))
+
+
 class PlaybackController(QObject):
     step_changed = Signal(int)      # new index
     state_changed = Signal(bool)    # True = playing
+    interval_changed = Signal(int)  # ms between steps; animations should fit inside it
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -22,8 +28,13 @@ class PlaybackController(QObject):
     def index(self) -> int:
         return self._index
 
+    @property
+    def interval(self) -> int:
+        return self._timer.interval()
+
     def set_speed(self, factor: float) -> None:
         self._timer.setInterval(max(50, int(900 / max(factor, 0.1))))
+        self.interval_changed.emit(self._timer.interval())
 
     def play(self) -> None:
         if self._count == 0:

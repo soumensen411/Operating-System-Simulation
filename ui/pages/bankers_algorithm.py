@@ -161,9 +161,9 @@ class BankersPage(PageShell):
         self.status_banner.setText(text)
         self.status_banner.setStyleSheet(f"color: {color};")
 
-    def _set_note(self, text: str, color: str = T.TEXT2) -> None:
+    def _set_note(self, text: str, color: str | None = None) -> None:
         self.note_label.setText(text)
-        self.note_label.setStyleSheet(f"color: {color};")
+        self.note_label.setStyleSheet(f"color: {color or T.TEXT2};")
 
     # ---- setup / helpers ----
     def _on_mode_changed(self, idx: int) -> None:

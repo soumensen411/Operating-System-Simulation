@@ -14,7 +14,7 @@ from qfluentwidgets import (
 
 from algorithms.disk import ALGORITHMS, simulate_disk
 from services.history_service import get_history
-from services.playback_controller import PlaybackController
+from services.playback_controller import PlaybackController, fit_animation_ms
 from styles import colors
 from ui.components.page_shell import PageShell
 from ui.components.simulation_controls import SimulationControls
@@ -38,9 +38,39 @@ class DiskArmVisualizer(QWidget):
         self._head_anim = QPropertyAnimation(self, b"head_pos")
         self._head_anim.setDuration(350)
 
-        self._timer = QTimer(self)
+        self._on_screen = self._playing = False
+        self._timer = QTimer(self)          # decorative pulse: see _sync_pulse
         self._timer.timeout.connect(self._tick)
-        self._timer.start(30)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._on_screen = True
+        self._sync_pulse()
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self._on_screen = False
+        self._sync_pulse()
+
+    def set_playing(self, playing: bool) -> None:
+        self._playing = playing
+        self._sync_pulse()
+
+    def _sync_pulse(self) -> None:
+        """Animate the glow only while visible and playing; otherwise hold a steady glow.
+
+        A paused page used to repaint its whole canvas 33 times a second for nothing.
+        """
+        if self._on_screen and self._playing:
+            if not self._timer.isActive():
+                self._timer.start(30)
+        else:
+            self._timer.stop()
+            self._pulse = 0.6
+            self.update()
+
+    def set_step_interval(self, ms: int) -> None:
+        self._head_anim.setDuration(fit_animation_ms(ms, 350))
 
     def _get_head(self):
         return self._head_x
@@ -286,6 +316,9 @@ class DiskSchedulingPage(PageShell):
         run_btn.clicked.connect(self.run)
         reset_btn.clicked.connect(self._reset_sample)
         self.ctrl.step_changed.connect(self._show_step)
+        self.ctrl.interval_changed.connect(self.visualizer.set_step_interval)
+        self.ctrl.state_changed.connect(self.visualizer.set_playing)
+        self.visualizer.set_step_interval(self.ctrl.interval)
         self.disk_size_spin.valueChanged.connect(self._sync_head_limit)
 
     def _sync_head_limit(self, size: int) -> None:

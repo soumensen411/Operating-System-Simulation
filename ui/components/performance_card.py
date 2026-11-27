@@ -1,4 +1,4 @@
-"""Sidebar card for the CPU and Memory performance views: title, live value, sparkline."""
+"""Sidebar card for a performance view: title, optional subtitle, live value, sparkline."""
 from __future__ import annotations
 
 from typing import Sequence
@@ -34,9 +34,13 @@ class PerformanceSidebarCard(QFrame):
         text_layout.setContentsMargins(0, 2, 0, 2)
         self.lbl_title = QLabel(title)
         self.lbl_title.setFont(T.ui_font(13, medium=True))
+        self.lbl_sub = QLabel("")                 # e.g. adapter or GPU name; hidden when empty
+        self.lbl_sub.setObjectName("caption")
+        self.lbl_sub.hide()
         self.lbl_value = QLabel("-")
         self.lbl_value.setObjectName("caption")
         text_layout.addWidget(self.lbl_title)
+        text_layout.addWidget(self.lbl_sub)
         text_layout.addWidget(self.lbl_value)
         text_layout.addStretch()
         layout.addLayout(text_layout)
@@ -47,9 +51,20 @@ class PerformanceSidebarCard(QFrame):
         self._update_style()
         self.update()
 
-    def set_data(self, history: Sequence[float], max_val: float, val_text: str) -> None:
+    def set_title(self, title: str) -> None:
+        self.title_text = title
+        self.lbl_title.setText(title)
+
+    def set_data(self, history: Sequence[float], max_val: float, val_text: str,
+                 secondary: Sequence[float] | None = None,
+                 subtitle: str | None = None) -> None:
         self.sparkline.set_data(history, max_val)
+        self.sparkline.set_secondary(secondary)
         self.lbl_value.setText(val_text)
+        if subtitle is not None:
+            self.lbl_sub.setText(subtitle)
+            self.lbl_sub.setVisible(bool(subtitle))
+            self.setFixedHeight(84 if subtitle else 72)
 
     def set_active(self, active: bool) -> None:
         self._is_active = active

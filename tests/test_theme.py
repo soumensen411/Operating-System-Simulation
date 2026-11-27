@@ -1,6 +1,7 @@
 from PySide6.QtWidgets import QApplication
 
-from styles import colors, design as T
+from styles import colors
+from styles import design as T
 from styles.stylesheet import app_qss, page_qss
 from styles.theme import apply_theme, is_dark_theme, toggle_theme
 from ui.main_window import MainWindow

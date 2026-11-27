@@ -19,6 +19,16 @@ except ImportError:      # not Windows: CPU model/MHz fall back to defaults belo
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from services.hardware_stats import (
+    DiskCollector,
+    DiskStats,
+    GpuCollector,
+    GpuStats,
+    NetworkCollector,
+    NetworkStats,
+    WifiInfoFetcher,
+)
+
 
 class ProcessInfo(NamedTuple):
     pid: int
@@ -81,6 +91,25 @@ class SystemMonitor(QObject):
         self.cpu_history = collections.deque([0.0] * self.history_len, maxlen=self.history_len)
         self.memory_history = collections.deque([0.0] * self.history_len, maxlen=self.history_len)
 
+        # Disk, network and GPU (see services/hardware_stats.py for where the numbers come from)
+        def _history():
+            return collections.deque([0.0] * self.history_len, maxlen=self.history_len)
+        self.disk_active_history = _history()
+        self.disk_read_history = _history()       # bytes per second
+        self.disk_write_history = _history()
+        self.net_send_history = _history()        # bits per second
+        self.net_recv_history = _history()
+        self.gpu_util_history = _history()
+        self.gpu_memory_history = _history()      # bytes of dedicated memory in use
+        self.disk = DiskCollector()
+        self.network = NetworkCollector()
+        self.wifi_fetcher = WifiInfoFetcher(self)
+        self.wifi_fetcher.updated.connect(self.network.set_wifi_info)
+        self.gpu = GpuCollector(self)
+        self.disk_stats = DiskStats()
+        self.network_stats = NetworkStats()
+        self.gpu_stats = GpuStats()
+
         # Hardware specs
         self.cpu_model = self._detect_cpu_model()
         self.base_mhz = self._detect_base_mhz()
@@ -121,9 +150,11 @@ class SystemMonitor(QObject):
     def start(self) -> None:
         if not self._timer.isActive():
             self._timer.start()
+        self.gpu.start()
 
     def stop(self) -> None:
         self._timer.stop()
+        self.gpu.stop()
 
     def is_running(self) -> bool:
         return self._timer.isActive()
@@ -185,6 +216,30 @@ class SystemMonitor(QObject):
         except Exception:
             return "0:00:34:55"
 
+    def _sample_hardware(self) -> None:
+        """Disk, network and GPU; a failure in one must never stop the others (or the refresh)."""
+        try:
+            self.disk_stats = d = self.disk.sample()
+            self.disk_active_history.append(d.active_percent)
+            self.disk_read_history.append(d.read_bps)
+            self.disk_write_history.append(d.write_bps)
+        except Exception:
+            pass
+        try:
+            self.network_stats = n = self.network.sample()
+            self.net_send_history.append(n.send_bps)
+            self.net_recv_history.append(n.recv_bps)
+            if self.network.wants_wifi_info:
+                self.wifi_fetcher.refresh()
+        except Exception:
+            pass
+        try:
+            self.gpu_stats = g = self.gpu.sample(self.total_memory_bytes)
+            self.gpu_util_history.append(g.utilization)
+            self.gpu_memory_history.append(g.dedicated_used)
+        except Exception:
+            pass
+
     def refresh(self) -> None:
         # 1. Read real system memory via GlobalMemoryStatusEx
         try:
@@ -236,6 +291,7 @@ class SystemMonitor(QObject):
         # 3. Update rolling history
         self.cpu_history.append(self.current_cpu_percent)
         self.memory_history.append(self.memory_load_percent)
+        self._sample_hardware()
 
         # 4. Small realistic jitter for simulated processes
         updated_dict = {}
@@ -312,4 +368,3 @@ class SystemMonitor(QObject):
             self.refresh()
             return new_status
         return None
-

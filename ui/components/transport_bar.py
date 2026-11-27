@@ -10,7 +10,8 @@ from styles import design as T
 from styles.theme import theme_signals
 
 
-def make_icon(kind: str, color: str, disabled: str = T.TEXT3, px: int = 16) -> QIcon:
+def make_icon(kind: str, color: str, disabled: str | None = None, px: int = 16) -> QIcon:
+    disabled = disabled or T.TEXT3
     icon = QIcon()
     for mode, col in ((QIcon.Normal, color), (QIcon.Disabled, disabled)):
         pm = QPixmap(px * 2, px * 2)

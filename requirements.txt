@@ -4,3 +4,4 @@ pyqtgraph
 numpy
 qtawesome
 matplotlib
+psutil

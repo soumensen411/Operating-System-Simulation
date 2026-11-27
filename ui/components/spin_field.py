@@ -11,6 +11,7 @@ from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QSpinBox
 
 from styles import design as T
+from styles.theme import theme_signals
 from ui.components.widgets import button
 
 
@@ -26,12 +27,8 @@ class SpinField(QFrame):
         self.spin.setFrame(False)
         self.spin.setAlignment(Qt.AlignCenter)
         self.spin.setFont(T.mono_font(13))
-        pal = self.spin.palette()
-        pal.setColor(QPalette.Base, QColor(0, 0, 0, 0))
-        pal.setColor(QPalette.Text, QColor(T.TEXT))
-        pal.setColor(QPalette.Highlight, QColor(T.AMBER))
-        pal.setColor(QPalette.HighlightedText, QColor(T.ON_AMBER))
-        self.spin.setPalette(pal)
+        self._apply_palette()
+        theme_signals.changed.connect(self._apply_palette)
 
         field = QFrame()
         field.setObjectName("field")
@@ -54,6 +51,16 @@ class SpinField(QFrame):
         self.plus.clicked.connect(lambda: self.spin.stepBy(1))
         self.spin.valueChanged.connect(self.valueChanged)
         self.setFixedWidth(136)
+
+    def _apply_palette(self, _dark: bool = True) -> None:
+        """Text colors come from the palette, so they must be re-read on a theme switch."""
+        pal = self.spin.palette()
+        pal.setColor(QPalette.Base, QColor(0, 0, 0, 0))
+        pal.setColor(QPalette.Text, QColor(T.TEXT))
+        pal.setColor(QPalette.Highlight, QColor(T.AMBER))
+        pal.setColor(QPalette.HighlightedText, QColor(T.ON_AMBER))
+        self.spin.setPalette(pal)
+        self.spin.lineEdit().setPalette(pal)   # the child that actually draws the digits keeps its own copy
 
     def value(self) -> int:
         return self.spin.value()

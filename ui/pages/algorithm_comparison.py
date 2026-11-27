@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import asdict
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter
@@ -15,7 +16,6 @@ from PySide6.QtWidgets import (
 )
 from qfluentwidgets import InfoBar, InfoBarPosition
 
-from core.models import Process
 from services.comparison_service import (
     Comparison,
     compare_cpu,
@@ -27,6 +27,7 @@ from services.history_service import get_history
 from styles import design as T
 from ui.components.form import field, inputs_row, ints
 from ui.components.page_shell import PageShell
+from ui.components.cpu_process_table import CpuProcessTable
 from ui.components.segmented import Segmented
 from ui.components.spin_field import SpinField
 from ui.components.widgets import (
@@ -40,7 +41,7 @@ from ui.components.widgets import (
 )
 
 TABS = ("CPU scheduling", "Page replacement", "Disk head movement")
-SAMPLE_PROCS = "P1 0 7 2; P2 2 4 1; P3 4 1 3; P4 5 4 2; P5 6 3 1"
+SAMPLE_PROCS = [("P1", 0, 7, 2), ("P2", 2, 4, 1), ("P3", 4, 1, 3), ("P4", 5, 4, 2), ("P5", 6, 3, 1)]
 SAMPLE_REFS = "7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1"
 SAMPLE_DISK = "98 183 37 122 14 124 65 67"
 ROW_H = 34
@@ -189,27 +190,6 @@ class ComparisonView(QWidget):
                         position=InfoBarPosition.TOP, parent=self.window())
 
 
-def parse_processes(text: str) -> list[Process]:
-    procs = []
-    for raw in text.replace(",", " ").split(";"):
-        parts = raw.split()
-        if not parts:
-            continue
-        if len(parts) != 4:
-            raise ValueError(f"'{raw.strip()}': use <name> <arrival> <burst> <priority>")
-        try:
-            arrival, burst, prio = (int(x) for x in parts[1:])
-        except ValueError:
-            raise ValueError(f"'{raw.strip()}': arrival, burst and priority must be whole "
-                             "numbers") from None
-        if burst < 1 or arrival < 0:
-            raise ValueError(f"'{raw.strip()}': burst must be at least 1, arrival at least 0")
-        procs.append(Process(parts[0], arrival, burst, prio))
-    if not procs:
-        raise ValueError("Enter at least one process")
-    return procs
-
-
 class AlgorithmComparisonPage(PageShell):
     def __init__(self, parent=None):
         super().__init__("algorithmComparison", "Algorithm comparison",
@@ -251,21 +231,20 @@ class AlgorithmComparisonPage(PageShell):
 
     # CPU
     def _cpu_pane(self) -> QWidget:
-        self.cpu_procs = text_input(SAMPLE_PROCS, width=520)
+        self.cpu_table = CpuProcessTable(SAMPLE_PROCS, max_rows=6)
         self.cpu_q = SpinField(1, 50, 2)
         self.cpu_btn = button("Compare", "primary", 36)
         self.cpu_view = ComparisonView()
         inp, il = panel()
-        il.addLayout(inputs_row(
-            field("Processes: <name> <arrival> <burst> <priority>, separated by ;",
-                  self.cpu_procs),
-            field("Round Robin quantum", self.cpu_q), action=self.cpu_btn))
+        il.addWidget(label("Processes", "sectionTitle"))
+        il.addWidget(self.cpu_table)
+        il.addLayout(inputs_row(field("Round Robin quantum", self.cpu_q), action=self.cpu_btn))
         self.cpu_btn.clicked.connect(self.run_cpu)
         return self._pane(inp, self.cpu_view)
 
     def run_cpu(self, record: bool = True) -> None:
         try:
-            procs = parse_processes(self.cpu_procs.text())
+            procs = self.cpu_table.read_processes()
             t0 = time.perf_counter()
             c = compare_cpu(procs, self.cpu_q.value())
             ms = (time.perf_counter() - t0) * 1000
@@ -274,8 +253,9 @@ class AlgorithmComparisonPage(PageShell):
             return
         self.cpu_view.set_comparison(c)
         if record is not False:
-            self._record("CPU comparison", {"processes": self.cpu_procs.text(),
-                                            "quantum": self.cpu_q.value()}, c, ms)
+            self._record("CPU comparison",
+                         {"processes": [asdict(p) for p in procs], "quantum": self.cpu_q.value()},
+                         c, ms)
 
     # Pages
     def _page_pane(self) -> QWidget:

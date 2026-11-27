@@ -10,11 +10,12 @@ from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import InfoBar, InfoBarPosition
 
 from algorithms.cpu_scheduling.engine import ALGORITHMS, simulate
-from core.models import CpuResult, Process
+from core.models import CpuResult
 from services.history_service import get_history
 from services.playback_controller import PlaybackController
 from ui.components.algorithm_list import AlgorithmList
 from ui.components.page_shell import PageShell
+from ui.components.cpu_process_table import CpuProcessTable
 from ui.components.spin_field import SpinField
 from ui.components.stage_strip import StageStrip
 from ui.components.timeline_chart import TimelineChart
@@ -51,13 +52,10 @@ class CpuSchedulingPage(PageShell):
         self.content.addStretch()
 
         self.algo.currentTextChanged.connect(self._on_algo_changed)
-        self.add_btn.clicked.connect(self._add_next_process)
-        self.del_btn.clicked.connect(self._remove_selected)
-        self.reset_btn.clicked.connect(self._load_sample_rows)
+        self.proc_table.changed.connect(self._reset_simulation)
         self.run_btn.clicked.connect(self.run)
         self.ctrl.step_changed.connect(self._show_step)
 
-        self._load_sample_rows()
         self._on_algo_changed(self.algo.currentText())
 
     # ---- layout ----
@@ -84,16 +82,9 @@ class CpuSchedulingPage(PageShell):
 
         lay.addSpacing(8)
         lay.addWidget(label("Processes", "sectionTitle"))
-        self.table = make_table(["PID", "Arrival", "Burst", "Priority"],
-                                [Qt.AlignCenter] * 4, editable=True)
-        lay.addWidget(self.table)
-        btns = QHBoxLayout()
-        btns.setSpacing(8)
-        self.add_btn, self.del_btn = button("Add"), button("Remove")
-        self.reset_btn = button("Reset")
-        for b in (self.add_btn, self.del_btn, self.reset_btn):
-            btns.addWidget(b)
-        lay.addLayout(btns)
+        self.proc_table = CpuProcessTable(SAMPLE, MAX_INPUT_ROWS)
+        self.table = self.proc_table.table
+        lay.addWidget(self.proc_table)
 
         lay.addSpacing(8)
         self.run_btn = button("Run simulation", "primary", 40)
@@ -111,6 +102,8 @@ class CpuSchedulingPage(PageShell):
         tl_lay.addWidget(label("Schedule", "sectionTitle"))
         self.timeline = TimelineChart()
         tl_lay.addWidget(self.timeline)
+        self.ctrl.interval_changed.connect(self.timeline.set_step_interval)
+        self.timeline.set_step_interval(self.ctrl.interval)
         tl_lay.addWidget(label("Solid blocks run on the CPU, dashed lines wait in the queue, "
                                "rings mark arrival", "caption"))
         tl_lay.addWidget(divider())
@@ -154,55 +147,10 @@ class CpuSchedulingPage(PageShell):
         self.result_table.setRowCount(0)
         fit_table(self.result_table)
 
-    # ---- table helpers ----
-    def _load_sample_rows(self) -> None:
-        self.table.setRowCount(0)
-        for row in SAMPLE:
-            self._add_row(*row)
-        self._reset_simulation()
-
-    def _add_row(self, pid, arrival, burst, priority) -> None:
-        r = self.table.rowCount()
-        self.table.insertRow(r)
-        for c, v in enumerate((pid, arrival, burst, priority)):
-            self.table.setItem(r, c, table_item(v, Qt.AlignCenter))
-        fit_table(self.table, MAX_INPUT_ROWS)
-
-    def _add_next_process(self) -> None:
-        nums = []
-        for r in range(self.table.rowCount()):
-            item = self.table.item(r, 0)
-            t = item.text().strip() if item else ""
-            if t.startswith("P") and t[1:].isdigit():
-                nums.append(int(t[1:]))
-        self._add_row(f"P{max(nums, default=0) + 1}", 0, 1, 0)
-        self.table.scrollToBottom()
-
-    def _remove_selected(self) -> None:
-        rows = sorted({i.row() for i in self.table.selectedItems()}, reverse=True)
-        if not rows and self.table.rowCount() > 0:
-            rows = [self.table.rowCount() - 1]
-        for r in rows:
-            self.table.removeRow(r)
-        fit_table(self.table, MAX_INPUT_ROWS)
-        self._reset_simulation()
-
-    def _read_processes(self) -> list[Process]:
-        procs = []
-        for r in range(self.table.rowCount()):
-            cells = [(self.table.item(r, c).text() if self.table.item(r, c) else "").strip()
-                     for c in range(4)]
-            try:
-                procs.append(Process(cells[0], int(cells[1]), int(cells[2]), int(cells[3] or 0)))
-            except (ValueError, IndexError):
-                raise ValueError(
-                    f"Row {r + 1}: arrival, burst and priority must be whole numbers")
-        return procs
-
     # ---- run / display ----
     def run(self) -> None:
         try:
-            procs = self._read_processes()
+            procs = self.proc_table.read_processes()
             t0 = time.perf_counter()
             self.result = simulate(procs, self.algo.currentText(),
                                    quantum=self.quantum.value(),

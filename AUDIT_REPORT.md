@@ -66,3 +66,37 @@ Also: Sync and Disk pages moved onto `PageShell` and the shared helpers; the dis
     pip install -r requirements-dev.txt
     python main.py
     QT_QPA_PLATFORM=offscreen python -m pytest   # omit the variable on a desktop
+
+---
+
+# Round 2 (version with light theme)
+
+## Algorithm verification (stronger evidence)
+- `tests/test_differential.py`, `tests/test_differential_fs_security.py`: each algorithm is compared with an independent naive oracle on thousands of random inputs. CPU (FCFS, SJF, SRTF, Priority NP/P, RR q=1/3/5, vs a tick-by-tick simulator), page replacement (FIFO/LRU/OPT), First/Best/Worst Fit, Banker's (vs brute force over every ordering, including request outcomes), all six disk algorithms, file-system allocation (3 methods, vs a block-occupancy model), access matrix, POSIX permissions, umask. No algorithm disagreed with its oracle.
+- The same suite run on the pre-fix code fails 12 tests (CPU utilization, 4 disk sweeps), so it can detect real bugs.
+- Mutation testing (every comparison and +/- in `algorithms/` flipped one at a time, 231 variants): 76% caught at first, 92% after `tests/test_boundaries.py`. Remaining survivors were triaged as equivalent mutants (loop guards, view-only branches) or message text only.
+- `tests/test_boundaries.py` pins exact limits, labels and metrics with hand-computed values.
+
+## Bugs found and fixed this round
+1. `ui/components/spin_field.py`: digits were invisible in the light theme after a live switch (the inner QLineEdit kept the dark palette). Test renders pixels and fails without the fix.
+2. `styles/theme.py`: hex colors baked into widget stylesheets (e.g. Banker's status labels) stayed dark after a switch; `apply_theme` now remaps old-palette colors to the new palette.
+3. `ui/pages/bankers_algorithm.py`, `ui/components/transport_bar.py`: default arguments evaluated a color once at import time.
+4. Smoothness: disk-arm (350 ms) and CPU timeline (180 ms) animations outlasted the step interval at high speed; they now fit inside it (`fit_animation_ms`, `PlaybackController.interval_changed`).
+5. Smoothness: Disk and Sync pages repainted at 30 Hz forever (about 9% of a core while idle and paused); the pulse now runs only while visible and playing (0.8% idle).
+6. Theme switch shows a wait cursor (it takes about 1.5 s, see below).
+
+## Measured (offscreen, this sandbox; real hardware will differ)
+- Per-step render: under 4 ms on every page; forced full-page repaint 5-18 ms.
+- Theme switch: about 1.3 s in the uploaded version, about 1.5-1.7 s now (the generic color remap adds ~0.2 s). Cost is Qt re-polishing ~1,400 widgets plus one app-wide stylesheet; freezing repaints did not help. Not fixed.
+- Idle CPU: Dashboard 1.7% -> 0.9%; paused Disk/Sync page 9.2% -> 0.8%.
+
+## Still open
+- Theme switch latency (above). A real fix means fewer widgets (table cells) or per-page lazy restyling.
+- Memory, Banker's, File System and Security pages change state instantly (no transition animation).
+- Dead code: `ui/components/gantt_chart.py`, `cpu_pipeline.py`, `work_pool.py` (nothing imports them), plus the stubs listed in round 1.
+- `entropy_bits`/strength labels are an upper-bound estimate by design; the Task Manager's process list is simulated.
+- Not tested on Windows (fonts, DPI, real frame rates).
+- Not covered by the differential suite: Resource Allocation Graph cycle detection beyond existing tests, Peterson/semaphore beyond the scripted invariants.
+
+## Provisional score (strict), 332 tests passing
+UI/UX 15/20, algorithm correctness 24/25, simulation and visualization 12/15, functional completeness 12/15, code quality 7/10, performance 6/10, documentation 3/5. **Total 79/100 (C+).**
