@@ -40,9 +40,7 @@
 12. [Building a Windows Executable](#building-a-windows-executable)
 13. [Platform Support](#platform-support)
 14. [Limitations](#limitations)
-15. [Contributing](#contributing)
-16. [Author](#author)
-17. [License](#license)
+15. [Author](#author)
 
 ---
 
@@ -496,23 +494,8 @@ Windows is the primary target platform for the full experience.
 - Disk conventions: SCAN and C-SCAN travel to the disk edge only when requests remain beyond the head; C-SCAN counts the return jump in seek distance.
 - There is no command-line simulation interface; use the desktop app or import the `algorithms` modules directly from Python.
 
-## Contributing
-
-Contributions are welcome.
-
-1. Fork the repository and create a feature branch.
-2. Keep `algorithms/` and `core/` free of Qt imports.
-3. Add or update tests in `tests/` for any logic change.
-4. Run `pytest` and `ruff check .` before opening a pull request.
-5. For UI changes, describe the affected page and include a screenshot.
-
-To refresh the README images, replace the files in `assets/images/screenshots/` using the same file names.
 
 ## Author
 
-**Soumen**, Computer Science student, aspiring data scientist.
+**Soumen Sen**,
 GitHub: [@soumensen411](https://github.com/soumensen411)
-
-## License
-
-No license file is included in this repository yet. Add a `LICENSE` file (for example MIT) to define how others may use and contribute to the project.
