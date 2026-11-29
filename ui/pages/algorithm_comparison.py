@@ -4,12 +4,11 @@ from __future__ import annotations
 import time
 from dataclasses import asdict
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
-    QSizePolicy,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
@@ -27,6 +26,7 @@ from services.history_service import get_history
 from styles import design as T
 from ui.components.form import field, inputs_row, ints
 from ui.components.page_shell import PageShell
+from ui.components.comparison_charts import ComparisonCharts, RankingBarChart
 from ui.components.cpu_process_table import CpuProcessTable
 from ui.components.segmented import Segmented
 from ui.components.spin_field import SpinField
@@ -44,52 +44,10 @@ TABS = ("CPU scheduling", "Page replacement", "Disk head movement")
 SAMPLE_PROCS = [("P1", 0, 7, 2), ("P2", 2, 4, 1), ("P3", 4, 1, 3), ("P4", 5, 4, 2), ("P5", 6, 3, 1)]
 SAMPLE_REFS = "7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1"
 SAMPLE_DISK = "98 183 37 122 14 124 65 67"
-ROW_H = 34
-
-
-class RankBars(QWidget):
-    """One horizontal bar per algorithm, best first. The best value is amber."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._rows: list[tuple[str, float, str, bool]] = []
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.setFixedHeight(ROW_H)
-
-    def set_rows(self, rows: list[tuple[str, float, str, bool]]) -> None:
-        self._rows = rows
-        self.setFixedHeight(max(1, len(rows)) * ROW_H)
-        self.update()
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        if not self._rows:
-            return
-        top = max(v for _, v, _, _ in self._rows) or 1.0
-        name_w, val_w = 120, 96
-        track_w = max(40, self.width() - name_w - val_w - 24)
-        for i, (name, value, text, best) in enumerate(self._rows):
-            y = i * ROW_H
-            p.setFont(T.ui_font(13, medium=best))
-            p.setPen(QColor(T.TEXT if best else T.TEXT2))
-            p.drawText(QRectF(0, y, name_w, ROW_H), Qt.AlignVCenter | Qt.AlignLeft, name)
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(T.INSET))
-            p.drawRoundedRect(QRectF(name_w, y + 10, track_w, 14), 7, 7)
-            bar = QColor(T.AMBER) if best else QColor(T.TEXT2)
-            if not best:
-                bar.setAlpha(110)
-            p.setBrush(bar)
-            p.drawRoundedRect(QRectF(name_w, y + 10, max(10.0, track_w * value / top), 14), 7, 7)
-            p.setFont(T.mono_font(13))
-            p.setPen(QColor(T.AMBER if best else T.TEXT))
-            p.drawText(QRectF(name_w + track_w + 12, y, val_w, ROW_H),
-                       Qt.AlignVCenter | Qt.AlignRight, text)
 
 
 class ComparisonView(QWidget):
-    """Metric picker, ranked bars, full table and CSV export for one Comparison."""
+    """Metric picker, ranking bar chart, full table, all-metric charts and CSV export."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -98,8 +56,10 @@ class ComparisonView(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(16)
+
+        # --- Ranking panel (metric selector + bar chart + hint) ---
         self.metric = Segmented([], max_per_row=6)
-        self.bars = RankBars()
+        self.ranking_chart = RankingBarChart()
         self.hint = label("", "caption")
         self.export_btn = button("Export CSV", height=32)
         top, tl = panel()
@@ -108,10 +68,12 @@ class ComparisonView(QWidget):
         head.addStretch()
         head.addWidget(self.export_btn)
         tl.addLayout(head)
-        for w in (self.metric, self.bars, self.hint):
-            tl.addWidget(w)
+        tl.addWidget(self.metric)
+        tl.addWidget(self.ranking_chart)
+        tl.addWidget(self.hint)
         lay.addWidget(top)
 
+        # --- All metrics table ---
         self.table = make_table(["Algorithm"])
         tbl, bl = panel()
         bl.addWidget(label("All metrics", "sectionTitle"))
@@ -119,7 +81,15 @@ class ComparisonView(QWidget):
         bl.addWidget(label("Amber marks the best value in each column. Ties share it",
                            "caption"))
         lay.addWidget(tbl)
-        self.metric.currentIndexChanged.connect(self._draw_bars)
+
+        # --- Per-metric bar charts grid ---
+        charts_panel, cl = panel()
+        cl.addWidget(label("Charts", "sectionTitle"))
+        self.charts = ComparisonCharts()
+        cl.addWidget(self.charts)
+        lay.addWidget(charts_panel)
+
+        self.metric.currentIndexChanged.connect(self._draw_ranking)
         self.export_btn.clicked.connect(self._export)
 
     def set_comparison(self, c: Comparison) -> None:
@@ -134,7 +104,8 @@ class ComparisonView(QWidget):
         self.comparison = c
         self.metric.setCurrentIndex(max(0, keep))
         self._fill_table(c)
-        self._draw_bars()
+        self._draw_ranking()
+        self.charts.set_comparison(c)
 
     @staticmethod
     def _winners(c: Comparison, key: str) -> set[str]:
@@ -161,15 +132,18 @@ class ComparisonView(QWidget):
                 t.setItem(r, k, it)
         fit_table(t)
 
-    def _draw_bars(self, *_args) -> None:
+    def _draw_ranking(self, *_args) -> None:
         c = self.comparison
         if not c:
             return
-        col = c.columns[max(0, self.metric.currentIndex())]
-        ordered = sorted(c.rows, key=lambda r: r[1][col.key], reverse=not col.lower_is_better)
+        col  = c.columns[max(0, self.metric.currentIndex())]
         best = self._winners(c, col.key)
-        self.bars.set_rows([(n, v[col.key], f"{v[col.key]:.{col.decimals}f}", n in best)
-                            for n, v in ordered])
+        # Keep original row order (not sorted) so bar positions are stable
+        names  = [row[0] for row in c.rows]
+        values = [row[1][col.key] for row in c.rows]
+        self.ranking_chart.set_data(col.label,
+                                    "Lower is better" if col.lower_is_better else "Higher is better",
+                                    names, values, col.decimals, best)
         self.hint.setText("Lower is better" if col.lower_is_better else "Higher is better")
 
     def _export(self) -> None:

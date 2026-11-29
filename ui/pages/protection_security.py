@@ -38,6 +38,7 @@ from algorithms.security.permissions import (
 from services.history_service import get_history
 from services.playback_controller import PlaybackController
 from styles import design as T
+from styles.theme import theme_signals
 from ui.components.form import field, inputs_row, ints
 from ui.components.page_shell import PageShell
 from ui.components.segmented import Segmented
@@ -299,12 +300,14 @@ class ProtectionSecurityPage(PageShell):
         lb.setFont(T.mono_font(13, medium=False))
         lb.setTextFormat(Qt.RichText)
         lb.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        lb.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Minimum)
+        lb.setTextInteractionFlags(Qt.TextSelectableByMouse)
         return lb
 
     @staticmethod
     def _block(title: str, body: QWidget) -> QWidget:
         frame, lay = panel()
-        frame.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        frame.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
         lay.addWidget(label(title, "sectionTitle"))
         lay.addWidget(body)
         return frame
@@ -509,14 +512,16 @@ class ProtectionSecurityPage(PageShell):
         head.setSectionResizeMode(2, QHeaderView.Stretch)
         self.hash_label = self._mono_label()
         self.hash_label.setWordWrap(True)
-        lay.addWidget(ResponsiveGrid([
+        self._pw_grid = ResponsiveGrid([
             self._block("Time to crack", self.attack),
             self._block("Salted hashing (PBKDF2-SHA256)", self.hash_label)],
-            min_item_width=440, align_top=True))
+            min_item_width=440, align_top=True)
+        lay.addWidget(self._pw_grid)
 
         self.pw.textChanged.connect(self._analyze_text)
         self.pw_run.clicked.connect(self.hash_it)
         self.pw.returnPressed.connect(self.hash_it)
+        theme_signals.changed.connect(self._render_hash)
         self._salted = None
         return box
 
@@ -533,9 +538,41 @@ class ProtectionSecurityPage(PageShell):
             vals = (name, f"{rate:,.0f}", when)
             for c, v in enumerate(vals):
                 self.attack.setItem(r, c, table_item(v, Qt.AlignLeft if c == 0 else Qt.AlignRight))
-        self.hash_label.setText(
-            f"<span style='color:{T.TEXT3}'>Press Hash it to salt and hash this password "
-            f"twice</span>")
+        self._salted = None
+        self._render_hash()
+
+    def _render_hash(self, *_args) -> None:
+        if self._salted is None:
+            self.hash_label.setText(
+                f"<span style='color:{T.TEXT3}'>Press Hash it to salt and hash this password "
+                f"twice</span>")
+        else:
+            s1, h1, s2, h2, good, bad = self._salted
+
+            def row(tag: str, salt: str, digest: str) -> str:
+                return (f"<span style='color:{T.TEXT2}'>{tag}</span><br>"
+                        f"salt&nbsp;&nbsp;{salt[:16]}...<br>"
+                        f"hash&nbsp;&nbsp;<span style='color:{T.AMBER}'>{digest[:32]}...</span>")
+
+            self.hash_label.setText(
+                row("Same password, first salt", s1, h1) + "<br><br>" +
+                row("Same password, second salt", s2, h2) + "<br><br>" +
+                f"<span style='color:{T.TEXT2}'>Different salts give different hashes, so one "
+                f"precomputed table cannot crack every account.</span><br>"
+                f"Right password verifies: <span style='color:{T.SUCCESS}'>{good}</span>"
+                f"&nbsp;&nbsp;Wrong password verifies: <span style='color:{T.ERROR}'>{bad}</span>")
+        w = max(240, self.hash_label.width())
+        h = self.hash_label.heightForWidth(w)
+        self.hash_label.setMinimumHeight(h if h > 0 else self.hash_label.sizeHint().height())
+        self.hash_label.updateGeometry()
+        if frame := self.hash_label.parentWidget():
+            frame.layout().invalidate()
+            frame.setMinimumHeight(frame.layout().minimumSize().height())
+            frame.updateGeometry()
+        self._pw_grid.layout().invalidate()
+        self._pw_grid.updateGeometry()
+        self._pw_grid.setMinimumHeight(self._pw_grid.layout().minimumSize().height())
+        self._pw_grid.layout().activate()
 
     def hash_it(self) -> None:
         pw = self.pw.text()
@@ -549,18 +586,8 @@ class ProtectionSecurityPage(PageShell):
         bad = verify_password(pw + "x", s1, h1)
         ms = (time.perf_counter() - t0) * 1000
 
-        def row(tag: str, salt: str, digest: str) -> str:
-            return (f"<span style='color:{T.TEXT2}'>{tag}</span><br>"
-                    f"salt&nbsp;&nbsp;{salt[:16]}...<br>"
-                    f"hash&nbsp;&nbsp;<span style='color:{T.AMBER}'>{digest[:32]}...</span>")
-
-        self.hash_label.setText(
-            row("Same password, first salt", s1, h1) + "<br><br>" +
-            row("Same password, second salt", s2, h2) + "<br><br>" +
-            f"<span style='color:{T.TEXT2}'>Different salts give different hashes, so one "
-            f"precomputed table cannot crack every account.</span><br>"
-            f"Right password verifies: <span style='color:{T.SUCCESS}'>{good}</span>"
-            f"&nbsp;&nbsp;Wrong password verifies: <span style='color:{T.ERROR}'>{bad}</span>")
+        self._salted = (s1, h1, s2, h2, good, bad)
+        self._render_hash()
         bits = entropy_bits(pw)
         get_history().record("Protection & Security", "Password strength",
                              {"length": len(pw)}, {"entropy_bits": bits}, ms)
